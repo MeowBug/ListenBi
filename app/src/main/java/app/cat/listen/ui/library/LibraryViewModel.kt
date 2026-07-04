@@ -1,6 +1,7 @@
 package app.cat.listen.ui.library
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import app.cat.listen.data.model.ListenItem
 import app.cat.listen.data.repository.BookmarkRepository
 import app.cat.listen.data.repository.LibraryRepository
@@ -10,6 +11,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class LibraryEntryUiModel(
@@ -35,7 +37,11 @@ class LibraryViewModel @Inject constructor(
     val state: StateFlow<LibraryUiState> = mutableState.asStateFlow()
 
     fun play(listenItem: ListenItem) {
-        listeningSessionCoordinator.play(listenItem)
+        viewModelScope.launch {
+            runCatching {
+                listeningSessionCoordinator.play(listenItem)
+            }
+        }
     }
 
     private fun loadState(): LibraryUiState {

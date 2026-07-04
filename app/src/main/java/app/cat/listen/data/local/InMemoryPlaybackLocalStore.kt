@@ -24,4 +24,20 @@ class InMemoryPlaybackLocalStore : PlaybackLocalStore {
         val items = bookmarksByListenItemId.getOrPut(bookmark.listenItemId) { mutableListOf() }
         items.add(bookmark)
     }
+
+    override fun updateBookmark(bookmark: PlaybackBookmark) {
+        val items = bookmarksByListenItemId.getOrPut(bookmark.listenItemId) { mutableListOf() }
+        val index = items.indexOfFirst { it.id == bookmark.id }
+        if (index >= 0) {
+            items[index] = bookmark
+        } else {
+            items.add(bookmark)
+        }
+    }
+
+    override fun deleteBookmark(bookmarkId: String) {
+        bookmarksByListenItemId.values.forEach { items ->
+            items.removeAll { it.id == bookmarkId }
+        }
+    }
 }

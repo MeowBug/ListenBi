@@ -86,14 +86,19 @@ fun ListenBiApp(
                 )
             }
             composable(ListenBiDestination.Player.route) {
+                val playerViewModel = hiltViewModel<app.cat.listen.ui.player.PlayerViewModel>()
                 PlayerScreen(
-                    viewModel = hiltViewModel(),
+                    viewModel = playerViewModel,
                     innerPadding = innerPadding,
-                    onBack = { navController.popBackStack() }
+                    onBack = {
+                        playerViewModel.leavePlayer()
+                        navController.popBackStack()
+                    }
                 )
             }
             composable(ListenBiDestination.Profile.route) {
                 SettingsScreen(
+                    viewModel = hiltViewModel(),
                     innerPadding = innerPadding
                 )
             }

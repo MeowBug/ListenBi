@@ -13,7 +13,11 @@ class FakePlayerController : PlayerController {
 
     override val state: StateFlow<PlayerUiState> = mutableState.asStateFlow()
 
-    override fun play(nowPlayingItem: NowPlayingItem, startPositionMs: Long) {
+    override fun play(
+        nowPlayingItem: NowPlayingItem,
+        startPositionMs: Long,
+        source: ResolvedPlaybackSource?
+    ) {
         mutableState.value = PlayerUiState(
             nowPlaying = nowPlayingItem,
             isPlaying = true,

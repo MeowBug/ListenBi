@@ -24,4 +24,12 @@ class RoomPlaybackLocalStore @Inject constructor(
     override fun addBookmark(bookmark: PlaybackBookmark) = runBlocking {
         dao.upsertBookmark(PlaybackBookmarkEntity.fromModel(bookmark))
     }
+
+    override fun updateBookmark(bookmark: PlaybackBookmark) = runBlocking {
+        dao.upsertBookmark(PlaybackBookmarkEntity.fromModel(bookmark))
+    }
+
+    override fun deleteBookmark(bookmarkId: String) = runBlocking {
+        dao.deleteBookmark(bookmarkId)
+    }
 }

@@ -75,9 +75,13 @@ class FakeFavoritesRepository @Inject constructor() : FavoritesRepository {
         )
     )
 
-    override fun getFavoriteCollections(): List<FavoriteCollection> = collections
+    override suspend fun getFavoriteCollections(): List<FavoriteCollection> = collections
 
-    override fun getFavoriteItems(collectionId: String): List<FavoriteItem> {
+    override suspend fun getFavoriteItems(
+        collectionId: String,
+        page: Int,
+        pageSize: Int
+    ): List<FavoriteItem> {
         return itemsByCollectionId[collectionId].orEmpty()
     }
 }

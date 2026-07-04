@@ -33,4 +33,7 @@ interface ListenBiDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertBookmark(bookmark: PlaybackBookmarkEntity)
+
+    @Query("DELETE FROM playback_bookmarks WHERE id = :bookmarkId")
+    suspend fun deleteBookmark(bookmarkId: String)
 }

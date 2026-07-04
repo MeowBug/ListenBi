@@ -9,5 +9,7 @@ data class FavoriteItem(
     val durationMs: Long,
     val publishedAtEpochMs: Long,
     val isMultiPart: Boolean,
-    val partCount: Int
+    val partCount: Int,
+    val bvid: String? = null,
+    val aid: Long? = null
 )

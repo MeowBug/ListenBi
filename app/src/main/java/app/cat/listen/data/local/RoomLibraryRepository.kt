@@ -12,7 +12,6 @@ class RoomLibraryRepository @Inject constructor(
 ) : LibraryRepository {
 
     override fun getListenItems(): List<ListenItem> = runBlocking {
-        seedIfEmpty()
         dao.getListenItems().map { it.toModel() }
     }
 
@@ -31,16 +30,12 @@ class RoomLibraryRepository @Inject constructor(
                 ListenSourceType.MULTI_PART_VIDEO
             } else {
                 ListenSourceType.SINGLE_VIDEO
-            }
+            },
+            bvid = favoriteItem.bvid,
+            aid = favoriteItem.aid
         )
         dao.upsertListenItem(ListenItemEntity.fromModel(created))
         created
     }
 
-    private suspend fun seedIfEmpty() {
-        if (dao.getListenItems().isNotEmpty()) return
-        ListenItemSeeds.items.forEach { item ->
-            dao.upsertListenItem(ListenItemEntity.fromModel(item))
-        }
-    }
 }

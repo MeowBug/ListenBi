@@ -14,7 +14,9 @@ data class ListenItemEntity(
     val coverUrl: String,
     val totalDurationMs: Long,
     val segmentCount: Int,
-    val sourceType: ListenSourceType
+    val sourceType: ListenSourceType,
+    val bvid: String?,
+    val aid: Long?
 ) {
     fun toModel(): ListenItem {
         return ListenItem(
@@ -25,7 +27,9 @@ data class ListenItemEntity(
             coverUrl = coverUrl,
             totalDurationMs = totalDurationMs,
             segmentCount = segmentCount,
-            sourceType = sourceType
+            sourceType = sourceType,
+            bvid = bvid,
+            aid = aid
         )
     }
 
@@ -39,7 +43,9 @@ data class ListenItemEntity(
                 coverUrl = item.coverUrl,
                 totalDurationMs = item.totalDurationMs,
                 segmentCount = item.segmentCount,
-                sourceType = item.sourceType
+                sourceType = item.sourceType,
+                bvid = item.bvid,
+                aid = item.aid
             )
         }
     }

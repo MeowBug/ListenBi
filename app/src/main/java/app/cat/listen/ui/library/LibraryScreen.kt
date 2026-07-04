@@ -33,7 +33,7 @@ fun LibraryScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(16.dp)
     ) {
-        items(state.entries) { entry ->
+        items(state.entries, key = { "library-entry-${it.listenItem.id}" }) { entry ->
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),

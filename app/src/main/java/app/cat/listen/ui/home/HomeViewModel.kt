@@ -1,6 +1,7 @@
 package app.cat.listen.ui.home
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import app.cat.listen.data.model.ListenItem
 import app.cat.listen.data.repository.LibraryRepository
 import app.cat.listen.data.repository.PlaybackProgressRepository
@@ -12,6 +13,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class HomeListenItemUiModel(
@@ -41,8 +43,12 @@ class HomeViewModel @Inject constructor(
     val state: StateFlow<HomeUiState> = mutableState.asStateFlow()
 
     fun play(listenItem: ListenItem) {
-        listeningSessionCoordinator.play(listenItem)
-        refresh()
+        viewModelScope.launch {
+            runCatching {
+                listeningSessionCoordinator.play(listenItem)
+            }
+            refresh()
+        }
     }
 
     fun refresh() {

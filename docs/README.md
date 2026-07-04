@@ -19,6 +19,13 @@
 7. [master-agent-handoff.md](/Users/huan/Project/ListenBi/docs/master-agent-handoff.md)
    提供给新主控 Agent 的执行文档与子 Agent 派发模板。
 
+当前实现状态：
+
+1. 已具备真实 Bilibili 收藏夹读取、登录态检查和音频流播放的一期能力。
+2. 播放进度、书签、听书库条目继续以本地 Room 数据为准。
+3. Cookie 通过设置页手动配置并保存在本机 DataStore，禁止写入仓库。
+4. `master-agent-handoff.md`、`multi-agent-development.md` 和 `docs/superpowers/` 下的计划文档保留为早期规划记录，不代表当前最新实现状态。
+
 维护规则：
 
 1. 当产品范围、技术方向或协作约定变化时，更新对应文档。

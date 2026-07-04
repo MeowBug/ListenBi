@@ -43,4 +43,43 @@ class InMemoryPlaybackLocalStoreTest {
         assertEquals(1, bookmarks.size)
         assertEquals("开头重点", bookmarks.first().note)
     }
+
+    @Test
+    fun updateBookmark_replacesExistingBookmark() {
+        val store = InMemoryPlaybackLocalStore()
+        val bookmark = PlaybackBookmark(
+            id = "bookmark-1",
+            listenItemId = "listen-1",
+            segmentIndex = 0,
+            positionMs = 90_000L,
+            note = "旧名称",
+            createdAtEpochMs = 1_720_000_100_000L
+        )
+        store.addBookmark(bookmark)
+
+        store.updateBookmark(bookmark.copy(note = "新名称"))
+
+        val bookmarks = store.getBookmarks("listen-1")
+        assertEquals(1, bookmarks.size)
+        assertEquals("新名称", bookmarks.first().note)
+    }
+
+    @Test
+    fun deleteBookmark_removesMatchingBookmark() {
+        val store = InMemoryPlaybackLocalStore()
+        store.addBookmark(
+            PlaybackBookmark(
+                id = "bookmark-1",
+                listenItemId = "listen-1",
+                segmentIndex = 0,
+                positionMs = 90_000L,
+                note = "要删除",
+                createdAtEpochMs = 1_720_000_100_000L
+            )
+        )
+
+        store.deleteBookmark("bookmark-1")
+
+        assertEquals(emptyList<PlaybackBookmark>(), store.getBookmarks("listen-1"))
+    }
 }

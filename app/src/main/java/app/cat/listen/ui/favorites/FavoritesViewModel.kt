@@ -1,12 +1,15 @@
 package app.cat.listen.ui.favorites
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.cat.listen.data.remote.BilibiliLoginRequiredException
 import app.cat.listen.data.model.FavoriteCollection
 import app.cat.listen.data.model.FavoriteItem
 import app.cat.listen.data.repository.FavoritesRepository
 import app.cat.listen.data.repository.LibraryRepository
 import app.cat.listen.player.ListeningSessionCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,8 +18,14 @@ import javax.inject.Inject
 data class FavoritesUiState(
     val collections: List<FavoriteCollection> = emptyList(),
     val selectedCollectionId: String? = null,
+    val selectedCollectionTitle: String? = null,
     val items: List<FavoriteItem> = emptyList(),
-    val feedbackMessage: String? = null
+    val feedbackMessage: String? = null,
+    val isLoadingCollections: Boolean = false,
+    val isLoadingItems: Boolean = false,
+    val isResolvingPlayback: Boolean = false,
+    val errorMessage: String? = null,
+    val isLoginRequired: Boolean = false
 )
 
 @HiltViewModel
@@ -26,33 +35,117 @@ class FavoritesViewModel @Inject constructor(
     private val listeningSessionCoordinator: ListeningSessionCoordinator
 ) : ViewModel() {
 
-    private val mutableState = MutableStateFlow(createInitialState())
+    private val mutableState = MutableStateFlow(FavoritesUiState(isLoadingCollections = true))
 
     val state: StateFlow<FavoritesUiState> = mutableState.asStateFlow()
 
+    init {
+        loadCollections()
+    }
+
+    fun loadCollections() {
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(
+                isLoadingCollections = true,
+                errorMessage = null,
+                isLoginRequired = false
+            )
+            runCatching {
+                favoritesRepository.getFavoriteCollections()
+            }.onSuccess { collections ->
+                mutableState.value = mutableState.value.copy(
+                    collections = collections,
+                    selectedCollectionId = null,
+                    selectedCollectionTitle = null,
+                    items = emptyList(),
+                    isLoadingCollections = false
+                )
+            }.onFailure { throwable ->
+                mutableState.value = mutableState.value.copy(
+                    isLoadingCollections = false,
+                    errorMessage = throwable.userMessage(),
+                    isLoginRequired = throwable is BilibiliLoginRequiredException
+                )
+            }
+        }
+    }
+
     fun selectCollection(collectionId: String) {
+        val title = mutableState.value.collections.firstOrNull { it.id == collectionId }?.title
         mutableState.value = mutableState.value.copy(
             selectedCollectionId = collectionId,
-            items = favoritesRepository.getFavoriteItems(collectionId),
-            feedbackMessage = null
+            selectedCollectionTitle = title,
+            items = emptyList(),
+            feedbackMessage = null,
+            errorMessage = null
+        )
+        loadItems(collectionId)
+    }
+
+    fun returnToCollections() {
+        mutableState.value = mutableState.value.copy(
+            selectedCollectionId = null,
+            selectedCollectionTitle = null,
+            items = emptyList(),
+            feedbackMessage = null,
+            errorMessage = null,
+            isLoadingItems = false,
+            isResolvingPlayback = false
         )
     }
 
     fun playFromFavorite(item: FavoriteItem) {
-        val created = libraryRepository.addListenItemFromFavorite(item)
-        listeningSessionCoordinator.play(created)
-        mutableState.value = mutableState.value.copy(
-            feedbackMessage = "开始收听：${created.title}"
-        )
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(
+                isResolvingPlayback = true,
+                feedbackMessage = null,
+                errorMessage = null
+            )
+            runCatching {
+                val created = libraryRepository.addListenItemFromFavorite(item)
+                listeningSessionCoordinator.play(created)
+                created
+            }.onSuccess { created ->
+                mutableState.value = mutableState.value.copy(
+                    isResolvingPlayback = false,
+                    feedbackMessage = "开始收听：${created.title}"
+                )
+            }.onFailure { throwable ->
+                mutableState.value = mutableState.value.copy(
+                    isResolvingPlayback = false,
+                    errorMessage = throwable.userMessage(),
+                    isLoginRequired = throwable is BilibiliLoginRequiredException
+                )
+            }
+        }
     }
 
-    private fun createInitialState(): FavoritesUiState {
-        val collections = favoritesRepository.getFavoriteCollections()
-        val selectedCollectionId = collections.firstOrNull()?.id
-        return FavoritesUiState(
-            collections = collections,
-            selectedCollectionId = selectedCollectionId,
-            items = selectedCollectionId?.let(favoritesRepository::getFavoriteItems).orEmpty()
-        )
+    private fun loadItems(collectionId: String) {
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(
+                isLoadingItems = true,
+                feedbackMessage = null,
+                errorMessage = null
+            )
+            runCatching {
+                favoritesRepository.getFavoriteItems(collectionId = collectionId)
+            }.onSuccess { items ->
+                mutableState.value = mutableState.value.copy(
+                    items = items,
+                    isLoadingItems = false
+                )
+            }.onFailure { throwable ->
+                mutableState.value = mutableState.value.copy(
+                    items = emptyList(),
+                    isLoadingItems = false,
+                    errorMessage = throwable.userMessage(),
+                    isLoginRequired = throwable is BilibiliLoginRequiredException
+                )
+            }
+        }
+    }
+
+    private fun Throwable.userMessage(): String {
+        return message ?: "操作失败，请稍后重试"
     }
 }

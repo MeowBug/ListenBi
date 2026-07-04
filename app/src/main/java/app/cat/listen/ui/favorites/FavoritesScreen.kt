@@ -16,13 +16,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -32,11 +36,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.cat.listen.data.model.FavoriteCollection
 import app.cat.listen.data.model.FavoriteItem
+import coil.compose.AsyncImage
 
 @Composable
 fun FavoritesScreen(
@@ -46,6 +52,7 @@ fun FavoritesScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.state.collectAsState()
+    val selectedCollectionId = state.selectedCollectionId
 
     LazyColumn(
         modifier = modifier
@@ -54,58 +61,150 @@ fun FavoritesScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(16.dp)
     ) {
-        item {
-            Text(
-                text = "收藏夹",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-        items(state.collections, key = { it.id }) { collection ->
-            CollectionCard(
-                collection = collection,
-                selected = collection.id == state.selectedCollectionId,
-                onClick = { viewModel.selectCollection(collection.id) }
-            )
-        }
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        if (selectedCollectionId == null) {
+            item {
                 Text(
-                    text = "可听内容",
-                    style = MaterialTheme.typography.titleMedium,
+                    text = "收藏夹",
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold
                 )
-                state.feedbackMessage?.let {
+            }
+        } else {
+            item {
+                FavoriteDetailHeader(
+                    title = state.selectedCollectionTitle ?: "收藏夹内容",
+                    onBack = viewModel::returnToCollections
+                )
+            }
+        }
+        state.errorMessage?.let { errorMessage ->
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "已加入",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
                     )
+                    OutlinedButton(onClick = viewModel::loadCollections) {
+                        Text(text = if (state.isLoginRequired) "重新检查登录态" else "重试")
+                    }
                 }
             }
         }
-        items(state.items, key = { it.id }) { item ->
-            FavoriteItemCard(
-                item = item,
-                onClick = {
-                    viewModel.playFromFavorite(item)
-                    onOpenPlayer()
+        if (state.isLoadingCollections) {
+            item {
+                LoadingRow(text = "正在读取 Bilibili 收藏夹")
+            }
+        }
+        if (selectedCollectionId == null) {
+            items(state.collections, key = { it.id }) { collection ->
+                CollectionCard(
+                    collection = collection,
+                    onClick = { viewModel.selectCollection(collection.id) }
+                )
+            }
+        } else {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "可听内容",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    state.feedbackMessage?.let {
+                        Text(
+                            text = "已加入",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    if (state.isResolvingPlayback) {
+                        Text(
+                            text = "解析音频中",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
+            }
+            if (state.isLoadingItems) {
+                item {
+                    LoadingRow(text = "正在读取收藏内容")
+                }
+            } else if (state.items.isEmpty()) {
+                item {
+                    Text(
+                        text = "当前收藏夹暂无可显示内容",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            items(state.items, key = { it.id }) { item ->
+                FavoriteItemCard(
+                    item = item,
+                    onClick = {
+                        viewModel.playFromFavorite(item)
+                        onOpenPlayer()
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavoriteDetailHeader(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "返回收藏夹"
             )
         }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun LoadingRow(text: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
 @Composable
 private fun CollectionCard(
     collection: FavoriteCollection,
-    selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -113,13 +212,7 @@ private fun CollectionCard(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) {
-                MaterialTheme.colorScheme.secondaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainer
-            }
-        )
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -208,6 +301,17 @@ private fun CoverPlaceholder(
     item: FavoriteItem,
     modifier: Modifier = Modifier
 ) {
+    if (item.coverUrl.isNotBlank()) {
+        AsyncImage(
+            model = item.coverUrl,
+            contentDescription = item.title,
+            modifier = modifier
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(8.dp)),
+            contentScale = ContentScale.Crop
+        )
+        return
+    }
     Box(
         modifier = modifier
             .aspectRatio(1f)

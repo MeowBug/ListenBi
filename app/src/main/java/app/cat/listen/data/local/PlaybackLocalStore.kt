@@ -11,4 +11,8 @@ interface PlaybackLocalStore {
     fun getBookmarks(listenItemId: String): List<PlaybackBookmark>
 
     fun addBookmark(bookmark: PlaybackBookmark)
+
+    fun updateBookmark(bookmark: PlaybackBookmark)
+
+    fun deleteBookmark(bookmarkId: String)
 }

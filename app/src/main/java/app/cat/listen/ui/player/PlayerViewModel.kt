@@ -1,7 +1,10 @@
 package app.cat.listen.ui.player
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.cat.listen.data.preferences.PlaybackSettingsRepository
 import app.cat.listen.data.model.PlaybackBookmark
+import app.cat.listen.data.repository.LibraryRepository
 import app.cat.listen.data.repository.BookmarkRepository
 import app.cat.listen.player.ListeningSessionCoordinator
 import app.cat.listen.player.PlayerController
@@ -10,18 +13,25 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import java.util.UUID
 import javax.inject.Inject
 
 data class PlayerScreenUiState(
     val playerState: PlayerUiState = PlayerUiState(),
-    val bookmarks: List<PlaybackBookmark> = emptyList()
+    val bookmarks: List<PlaybackBookmark> = emptyList(),
+    val segmentCount: Int = 1,
+    val editingBookmarkId: String? = null,
+    val editingBookmarkNote: String = ""
 )
 
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
     private val playerController: PlayerController,
+    private val libraryRepository: LibraryRepository,
     private val bookmarkRepository: BookmarkRepository,
+    private val playbackSettingsRepository: PlaybackSettingsRepository,
     private val listeningSessionCoordinator: ListeningSessionCoordinator
 ) : ViewModel() {
 
@@ -31,12 +41,31 @@ class PlayerViewModel @Inject constructor(
 
     val state: StateFlow<PlayerScreenUiState> = mutableState.asStateFlow()
 
+    init {
+        viewModelScope.launch {
+            playerController.state.collect { playerState ->
+                val listenItemId = playerState.nowPlaying?.listenItemId
+                val current = mutableState.value
+                mutableState.value = PlayerScreenUiState(
+                    playerState = playerState,
+                    bookmarks = listenItemId?.let(bookmarkRepository::getBookmarks).orEmpty(),
+                    segmentCount = (listenItemId?.let(::segmentCountFor) ?: 1).coerceAtLeast(1),
+                    editingBookmarkId = current.editingBookmarkId,
+                    editingBookmarkNote = current.editingBookmarkNote
+                )
+            }
+        }
+    }
+
     fun refresh() {
         val playerState = playerController.state.value
         val listenItemId = playerState.nowPlaying?.listenItemId
         mutableState.value = PlayerScreenUiState(
             playerState = playerState,
-            bookmarks = listenItemId?.let(bookmarkRepository::getBookmarks).orEmpty()
+            bookmarks = listenItemId?.let(bookmarkRepository::getBookmarks).orEmpty(),
+            segmentCount = (listenItemId?.let(::segmentCountFor) ?: 1).coerceAtLeast(1),
+            editingBookmarkId = mutableState.value.editingBookmarkId,
+            editingBookmarkNote = mutableState.value.editingBookmarkNote
         )
     }
 
@@ -77,11 +106,95 @@ class PlayerViewModel @Inject constructor(
                 listenItemId = nowPlaying.listenItemId,
                 segmentIndex = nowPlaying.segmentIndex,
                 positionMs = playerState.positionMs,
-                note = "骨架版书签 ${state.value.bookmarks.size + 1}",
+                note = "书签 ${state.value.bookmarks.size + 1}",
                 createdAtEpochMs = System.currentTimeMillis()
             )
         )
         listeningSessionCoordinator.persistCurrentProgress()
         refresh()
+    }
+
+    fun jumpToBookmark(bookmark: PlaybackBookmark) {
+        val listenItem = libraryRepository.getListenItems()
+            .firstOrNull { it.id == bookmark.listenItemId }
+            ?: return
+        viewModelScope.launch {
+            listeningSessionCoordinator.playSegment(
+                listenItem = listenItem,
+                segmentIndex = bookmark.segmentIndex,
+                startPositionMs = bookmark.positionMs
+            )
+            refresh()
+        }
+    }
+
+    fun deleteBookmark(bookmarkId: String) {
+        bookmarkRepository.deleteBookmark(bookmarkId)
+        refresh()
+    }
+
+    fun startRenameBookmark(bookmark: PlaybackBookmark) {
+        mutableState.value = mutableState.value.copy(
+            editingBookmarkId = bookmark.id,
+            editingBookmarkNote = bookmark.note
+        )
+    }
+
+    fun updateEditingBookmarkNote(note: String) {
+        mutableState.value = mutableState.value.copy(editingBookmarkNote = note)
+    }
+
+    fun confirmRenameBookmark() {
+        val current = mutableState.value
+        val bookmarkId = current.editingBookmarkId ?: return
+        val bookmark = current.bookmarks.firstOrNull { it.id == bookmarkId } ?: return
+        bookmarkRepository.updateBookmark(
+            bookmark.copy(note = current.editingBookmarkNote.ifBlank { "未命名书签" })
+        )
+        mutableState.value = current.copy(
+            editingBookmarkId = null,
+            editingBookmarkNote = ""
+        )
+        refresh()
+    }
+
+    fun cancelRenameBookmark() {
+        mutableState.value = mutableState.value.copy(
+            editingBookmarkId = null,
+            editingBookmarkNote = ""
+        )
+    }
+
+    fun playSegment(segmentIndex: Int) {
+        val nowPlaying = playerController.state.value.nowPlaying ?: return
+        val listenItem = libraryRepository.getListenItems()
+            .firstOrNull { it.id == nowPlaying.listenItemId }
+            ?: return
+        viewModelScope.launch {
+            listeningSessionCoordinator.playSegment(
+                listenItem = listenItem,
+                segmentIndex = segmentIndex,
+                startPositionMs = 0L
+            )
+            refresh()
+        }
+    }
+
+    fun leavePlayer() {
+        viewModelScope.launch {
+            listeningSessionCoordinator.persistCurrentProgress()
+            if (!playbackSettingsRepository.backgroundPlaybackEnabled.first()) {
+                playerController.pause()
+                listeningSessionCoordinator.persistCurrentProgress()
+            }
+            refresh()
+        }
+    }
+
+    private fun segmentCountFor(listenItemId: String): Int {
+        return libraryRepository.getListenItems()
+            .firstOrNull { it.id == listenItemId }
+            ?.segmentCount
+            ?: 1
     }
 }

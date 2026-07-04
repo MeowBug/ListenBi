@@ -116,25 +116,76 @@
 
 只有当单模块内边界已经明显痛苦时，再考虑升级为独立模块。
 
-### 4.1 当前骨架版的实际落地边界
+### 4.1 当前一期实现的实际落地边界
 
-当前仓库的第一轮实现采用“可运行功能骨架版”策略，先冻结以下边界：
+当前仓库已经从“可运行功能骨架版”推进到“真实 Bilibili API + 真实音频播放”的一期最小闭环。当前冻结以下边界：
 
 1. `ui/navigation` 负责应用入口、路由和底部导航
 2. `ui/home`、`ui/favorites`、`ui/library`、`ui/player`、`ui/settings` 负责页面与 ViewModel
 3. `data/model` 放本地业务模型，不让 UI 直接依赖远端结构
 4. `data/repository` 放仓库接口
-5. `data/fake` 放用于页面打通的假实现
+5. `data/fake` 仅保留为测试、预览或无登录态调试用的替代实现
 6. `data/local` 放最小本地持久化实现
-7. `player` 放播放器接口和骨架实现
+7. `data.remote` 放 Bilibili API、DTO、Cookie、WBI 签名和错误转换
+8. `player` 放播放器接口、Media3 实现、播放源解析和会话编排
 
-这一阶段远端 Bilibili 仍保留假实现，但本地基础设施已经开始接入：
+当前已接入的基础设施：
 
 1. `Room` 负责持久化听书条目、播放进度和书签
 2. `Hilt` 负责组织 Repository、DAO、播放器控制器和 ViewModel 依赖
 3. `Media3 + ExoPlayer` 作为播放层基础依赖接入 `PlayerController`
+4. `Retrofit + OkHttp + Kotlinx Serialization` 负责 Bilibili API 调用与 DTO 解析
+5. `DataStore` 负责 Cookie 与后台播放偏好
+6. `Coil` 负责展示收藏项和播放页封面
 
-当前仍不解析真实 Bilibili 音频流，播放控制器只先承接页面状态、进度跳转和后续媒体源接入边界。
+### 4.2 真实 Bilibili API 接入边界
+
+真实远端能力集中放在 `data.remote`：
+
+1. `BilibiliApiService` 只声明 HTTP 接口
+2. `RetrofitBilibiliRemoteDataSource` 负责接口调用、WBI 参数签名和错误转换
+3. `BilibiliFavoritesRepository` 负责把远端收藏夹 DTO 映射为本地 `FavoriteCollection` 与 `FavoriteItem`
+4. `BilibiliPlaybackSourceResolver` 负责根据 `bvid/aid/cid` 解析可播放音频流
+5. UI 和播放器层不得直接依赖 Bilibili DTO
+
+登录态通过设置页手动输入 Cookie，并使用 DataStore 本地保存。Cookie 只在请求拦截器和播放源请求头中使用，不得写死进源码、文档示例或测试数据。
+
+播放源解析采用最小可用策略：
+
+1. 收藏项保留 `bvid/aid`
+2. 播放前请求视频详情获取分 P `cid`
+3. 请求播放地址时优先选择 DASH audio 中带宽最高的音频流
+4. 将音频 URL 和必要请求头交给 Media3/ExoPlayer
+5. 多 P 当前支持按本地进度中的 `segmentIndex` 恢复，也支持在播放页通过弹窗列表手动选择分 P
+6. 自动连续播放下一 P 暂不实现
+
+Bilibili 接口属于外部非官方依赖，字段、签名和访问限制都可能变化。所有这类变化必须控制在 `data.remote` 和 `player` 的播放源解析边界内。
+
+### 4.3 播放与本地状态边界
+
+播放层当前由三类对象协作：
+
+1. `PlaybackSourceResolver`：把听书条目解析为可播放音频源
+2. `PlayerController`：封装 Media3/ExoPlayer，暴露播放状态、跳转和暂停继续动作
+3. `ListeningSessionCoordinator`：协调播放源解析、进度读取、进度保存和本地听书库写入
+
+本地状态约定：
+
+1. 播放进度和书签以 Room 为准，不依赖 Bilibili 历史记录
+2. 正在播放中的实时位置以 `PlayerController.state` 为准
+3. 后台播放开启时，重新进入播放页不能用旧持久化进度覆盖当前实时进度
+4. 后台播放关闭时，离开播放页应暂停并保存当前进度
+5. 应用 `onStop/onDestroy` 时尝试保存当前播放进度
+
+### 4.4 UI 交互边界
+
+当前主要 UI 约定：
+
+1. 收藏夹页采用两级结构：收藏夹列表 -> 收藏夹内容列表
+2. 播放页的多 P 选择使用弹窗列表，避免横向 chip 挤压换行
+3. 书签支持创建、点击跳转、重命名和删除
+4. 书签编辑状态必须在播放器每秒状态刷新时保留
+5. 有封面 URL 时优先显示真实封面，缺失时才使用文字占位
 
 ## 5. 核心流程
 
@@ -149,9 +200,9 @@
 
 1. 用户选择某个听书内容
 2. ViewModel 请求播放层准备资源
-3. 当前阶段由假远端内容生成本地听书条目
-4. 播放层通过 `PlayerController` 更新当前播放状态
-5. 后续真实接入时再在播放层解析可播放音频源并交给 Media3 播放
+3. Repository 将收藏项转为本地听书条目
+4. 播放源解析器根据 `bvid/aid` 与本地进度解析音频流
+5. 播放层将音频源交给 Media3/ExoPlayer 播放
 6. UI 展示当前进度与控制信息
 
 ### 5.3 进度恢复流程
@@ -167,6 +218,7 @@
 2. 记录当前播放位置
 3. 将书签保存到本地
 4. 书签列表可用于跳转回对应位置
+5. 用户可以重命名或删除书签
 
 ## 6. 架构警戒线
 
@@ -174,3 +226,4 @@
 2. 不要让 UI 直接依赖远端 DTO
 3. 不要把书签和进度逻辑混进底层原始播放器封装
 4. 不要把远端接口可用性当成续播状态的唯一来源
+5. 不要把真实 Cookie、Token 或用户私有数据写入测试、文档或源码

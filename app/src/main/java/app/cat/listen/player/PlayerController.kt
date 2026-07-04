@@ -13,7 +13,11 @@ data class PlayerUiState(
 interface PlayerController {
     val state: StateFlow<PlayerUiState>
 
-    fun play(nowPlayingItem: NowPlayingItem, startPositionMs: Long = 0L)
+    fun play(
+        nowPlayingItem: NowPlayingItem,
+        startPositionMs: Long = 0L,
+        source: ResolvedPlaybackSource? = null
+    )
 
     fun pause()
 

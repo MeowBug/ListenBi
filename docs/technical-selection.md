@@ -88,15 +88,22 @@ Hilt 是更稳妥的依赖注入方案，因为项目很可能会逐步引入：
 2. Compose
 3. Material 3
 4. Gradle Kotlin DSL 工程结构
-
-下一步最可能新增的基础依赖包括：
-
-1. ViewModel Compose 集成
-2. Navigation
-3. Media3
-4. Room
-5. 网络层依赖
+5. Navigation Compose
 6. Hilt
+7. Room
+8. DataStore
+9. Retrofit + OkHttp + Kotlinx Serialization
+10. Media3 + ExoPlayer
+11. Coil Compose
+
+当前新增依赖的职责：
+
+1. `Retrofit + OkHttp`：访问 Bilibili API、注入 Cookie 与通用请求头
+2. `kotlinx.serialization`：解析 Bilibili DTO
+3. `Room`：保存听书条目、播放进度和书签
+4. `DataStore`：保存 Cookie 与后台播放偏好
+5. `Media3 + ExoPlayer`：播放真实 DASH 音频流
+6. `Coil`：展示收藏项与播放页封面
 
 ## 5. 实际落地建议
 
@@ -105,3 +112,5 @@ Hilt 是更稳妥的依赖注入方案，因为项目很可能会逐步引入：
 1. 在功能边界没有足够明确前，先维持单模块
 2. 只为当前里程碑引入必要依赖
 3. 从一开始就把播放架构边界设计清楚
+4. Bilibili 接口兼容逻辑集中在 `data.remote` 和播放源解析层
+5. 不为 UI 便利绕过 Repository、DataSource 或 PlayerController 边界

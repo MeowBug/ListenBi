@@ -36,10 +36,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.cat.listen.data.model.ListenItem
+import coil.compose.AsyncImage
 
 @Composable
 fun HomeScreen(
@@ -83,7 +85,7 @@ fun HomeScreen(
                 EmptyStateCard(text = "播放过的内容会出现在这里")
             }
         } else {
-            items(state.recentItems, key = { it.listenItem.id }) { item ->
+            items(state.recentItems, key = { "recent-${it.listenItem.id}" }) { item ->
                 ListenItemCard(
                     item = item,
                     onClick = {
@@ -96,7 +98,7 @@ fun HomeScreen(
         item {
             SectionTitle(icon = Icons.Filled.PlayArrow, title = "可继续")
         }
-        items(state.libraryItems, key = { it.listenItem.id }) { item ->
+        items(state.libraryItems, key = { "library-${it.listenItem.id}" }) { item ->
             ListenItemCard(
                 item = item,
                 onClick = {
@@ -199,6 +201,17 @@ private fun CoverPlaceholder(
     item: ListenItem,
     modifier: Modifier = Modifier
 ) {
+    if (item.coverUrl.isNotBlank()) {
+        AsyncImage(
+            model = item.coverUrl,
+            contentDescription = item.title,
+            modifier = modifier
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(8.dp)),
+            contentScale = ContentScale.Crop
+        )
+        return
+    }
     val colors = listOf(
         MaterialTheme.colorScheme.primary,
         MaterialTheme.colorScheme.tertiary

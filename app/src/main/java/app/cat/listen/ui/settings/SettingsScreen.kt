@@ -14,11 +14,15 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,9 +32,12 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun SettingsScreen(
+    viewModel: SettingsViewModel,
     innerPadding: PaddingValues,
     modifier: Modifier = Modifier
 ) {
+    val state by viewModel.state.collectAsState()
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -46,7 +53,16 @@ fun SettingsScreen(
             )
         }
         item {
-            ProfileCard()
+            ProfileCard(statusText = state.statusText)
+        }
+        item {
+            CookieCard(
+                cookieInput = state.cookieInput,
+                isChecking = state.isChecking,
+                onCookieChanged = viewModel::onCookieChanged,
+                onSaveCookie = viewModel::saveCookie,
+                onCheckLogin = viewModel::checkLogin
+            )
         }
         item {
             SettingRow(
@@ -59,16 +75,23 @@ fun SettingsScreen(
             SettingRow(
                 icon = Icons.Filled.Storage,
                 title = "持久化配置",
-                value = "暂用内存骨架"
+                value = "Cookie 使用 DataStore 本地保存"
             )
         }
         item {
             SettingRow(
                 icon = Icons.Filled.Settings,
                 title = "后台播放",
-                value = "Media3 接入后启用",
+                value = if (state.backgroundPlaybackEnabled) {
+                    "返回播放页后继续播放"
+                } else {
+                    "返回播放页时保存进度并暂停"
+                },
                 trailing = {
-                    Switch(checked = false, onCheckedChange = null)
+                    Switch(
+                        checked = state.backgroundPlaybackEnabled,
+                        onCheckedChange = viewModel::setBackgroundPlaybackEnabled
+                    )
                 }
             )
         }
@@ -76,14 +99,17 @@ fun SettingsScreen(
             SettingRow(
                 icon = Icons.Filled.Info,
                 title = "版本",
-                value = "骨架版 1.0"
+                value = "一期 API 接入版"
             )
         }
     }
 }
 
 @Composable
-private fun ProfileCard(modifier: Modifier = Modifier) {
+private fun ProfileCard(
+    statusText: String,
+    modifier: Modifier = Modifier
+) {
     Card(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.padding(16.dp),
@@ -102,10 +128,62 @@ private fun ProfileCard(modifier: Modifier = Modifier) {
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "收藏夹接入后显示账号状态",
+                    text = statusText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CookieCard(
+    cookieInput: String,
+    isChecking: Boolean,
+    onCookieChanged: (String) -> Unit,
+    onSaveCookie: () -> Unit,
+    onCheckLogin: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Bilibili Cookie",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            OutlinedTextField(
+                value = cookieInput,
+                onValueChange = onCookieChanged,
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 3,
+                maxLines = 5,
+                label = { Text(text = "手动粘贴 Cookie") },
+                supportingText = {
+                    Text(text = "可粘贴完整 Cookie，或只粘贴 SESSDATA 的值。仅保存在本机。")
+                }
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = onSaveCookie,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(text = "保存")
+                }
+                Button(
+                    onClick = onCheckLogin,
+                    enabled = !isChecking,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(text = if (isChecking) "检查中" else "检查登录")
+                }
             }
         }
     }

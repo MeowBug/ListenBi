@@ -1,5 +1,6 @@
 package app.cat.listen.data.fake
 
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -7,7 +8,7 @@ import org.junit.Test
 class FakeFavoritesRepositoryTest {
 
     @Test
-    fun getFavoriteCollections_returnsSeededCollections() {
+    fun getFavoriteCollections_returnsSeededCollections() = runTest {
         val repository = FakeFavoritesRepository()
 
         val collections = repository.getFavoriteCollections()
@@ -18,7 +19,7 @@ class FakeFavoritesRepositoryTest {
     }
 
     @Test
-    fun getFavoriteItems_returnsItemsForRequestedCollection() {
+    fun getFavoriteItems_returnsItemsForRequestedCollection() = runTest {
         val repository = FakeFavoritesRepository()
 
         val items = repository.getFavoriteItems(collectionId = "fav-tech-talks")

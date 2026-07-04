@@ -1,10 +1,20 @@
 package app.cat.listen.player
 
+import androidx.media3.common.Player
+import androidx.media3.common.MediaItem
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import app.cat.listen.data.model.NowPlayingItem
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.max
@@ -16,21 +26,67 @@ class Media3PlayerController @Inject constructor(
 ) : PlayerController {
 
     private val mutableState = MutableStateFlow(PlayerUiState())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var progressJob: Job? = null
 
     override val state: StateFlow<PlayerUiState> = mutableState.asStateFlow()
 
-    override fun play(nowPlayingItem: NowPlayingItem, startPositionMs: Long) {
+    init {
+        exoPlayer.addListener(
+            object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    mutableState.value = mutableState.value.copy(
+                        isPlaying = isPlaying,
+                        positionMs = currentPosition()
+                    )
+                    if (isPlaying) {
+                        startProgressUpdates()
+                    } else {
+                        stopProgressUpdates()
+                    }
+                }
+
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_ENDED) {
+                        stopProgressUpdates()
+                        mutableState.value = mutableState.value.copy(
+                            isPlaying = false,
+                            positionMs = currentPosition()
+                        )
+                    }
+                }
+            }
+        )
+    }
+
+    override fun play(
+        nowPlayingItem: NowPlayingItem,
+        startPositionMs: Long,
+        source: ResolvedPlaybackSource?
+    ) {
+        if (source != null) {
+            val mediaItem = MediaItem.fromUri(source.url)
+            val dataSourceFactory = DefaultHttpDataSource.Factory()
+                .setDefaultRequestProperties(source.headers)
+            val mediaSource = DefaultMediaSourceFactory(dataSourceFactory)
+                .createMediaSource(mediaItem)
+            exoPlayer.setMediaSource(mediaSource)
+            exoPlayer.prepare()
+        }
         exoPlayer.seekTo(startPositionMs.coerceAtLeast(0L))
+        exoPlayer.play()
         mutableState.value = PlayerUiState(
             nowPlaying = nowPlayingItem,
             isPlaying = true,
             positionMs = startPositionMs.coerceAtLeast(0L),
             canSeek = true
         )
+        startProgressUpdates()
     }
 
     override fun pause() {
         exoPlayer.pause()
+        stopProgressUpdates()
         mutableState.value = mutableState.value.copy(
             isPlaying = false,
             positionMs = currentPosition()
@@ -40,10 +96,12 @@ class Media3PlayerController @Inject constructor(
     override fun resume() {
         val current = mutableState.value
         if (current.nowPlaying != null) {
+            exoPlayer.play()
             mutableState.value = current.copy(
                 isPlaying = true,
                 positionMs = currentPosition()
             )
+            startProgressUpdates()
         }
     }
 
@@ -70,7 +128,28 @@ class Media3PlayerController @Inject constructor(
         return exoPlayer.currentPosition.coerceAtLeast(mutableState.value.positionMs)
     }
 
+    private fun startProgressUpdates() {
+        if (progressJob?.isActive == true) return
+        progressJob = scope.launch {
+            while (true) {
+                delay(PROGRESS_UPDATE_INTERVAL_MS)
+                val current = mutableState.value
+                if (!current.isPlaying || current.nowPlaying == null) {
+                    stopProgressUpdates()
+                    return@launch
+                }
+                mutableState.value = current.copy(positionMs = currentPosition())
+            }
+        }
+    }
+
+    private fun stopProgressUpdates() {
+        progressJob?.cancel()
+        progressJob = null
+    }
+
     private companion object {
         const val SEEK_STEP_MS = 30_000L
+        const val PROGRESS_UPDATE_INTERVAL_MS = 1_000L
     }
 }

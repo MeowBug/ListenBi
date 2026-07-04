@@ -30,4 +30,12 @@ class LocalBookmarkRepository @Inject constructor(
     override fun addBookmark(bookmark: PlaybackBookmark) {
         store.addBookmark(bookmark)
     }
+
+    override fun updateBookmark(bookmark: PlaybackBookmark) {
+        store.updateBookmark(bookmark)
+    }
+
+    override fun deleteBookmark(bookmarkId: String) {
+        store.deleteBookmark(bookmarkId)
+    }
 }
