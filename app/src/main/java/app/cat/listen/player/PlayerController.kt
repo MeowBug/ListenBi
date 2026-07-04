@@ -1,0 +1,27 @@
+package app.cat.listen.player
+
+import app.cat.listen.data.model.NowPlayingItem
+import kotlinx.coroutines.flow.StateFlow
+
+data class PlayerUiState(
+    val nowPlaying: NowPlayingItem? = null,
+    val isPlaying: Boolean = false,
+    val positionMs: Long = 0L,
+    val canSeek: Boolean = true
+)
+
+interface PlayerController {
+    val state: StateFlow<PlayerUiState>
+
+    fun play(nowPlayingItem: NowPlayingItem, startPositionMs: Long = 0L)
+
+    fun pause()
+
+    fun resume()
+
+    fun seekTo(positionMs: Long)
+
+    fun skipForward()
+
+    fun skipBackward()
+}
