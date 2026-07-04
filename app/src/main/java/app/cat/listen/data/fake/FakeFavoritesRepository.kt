@@ -3,8 +3,9 @@ package app.cat.listen.data.fake
 import app.cat.listen.data.model.FavoriteCollection
 import app.cat.listen.data.model.FavoriteItem
 import app.cat.listen.data.repository.FavoritesRepository
+import javax.inject.Inject
 
-class FakeFavoritesRepository : FavoritesRepository {
+class FakeFavoritesRepository @Inject constructor() : FavoritesRepository {
 
     private val collections = listOf(
         FavoriteCollection(

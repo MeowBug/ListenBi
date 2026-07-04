@@ -4,8 +4,9 @@ import app.cat.listen.data.model.PlaybackBookmark
 import app.cat.listen.data.model.PlaybackProgress
 import app.cat.listen.data.repository.BookmarkRepository
 import app.cat.listen.data.repository.PlaybackProgressRepository
+import javax.inject.Inject
 
-class LocalPlaybackProgressRepository(
+class LocalPlaybackProgressRepository @Inject constructor(
     private val store: PlaybackLocalStore
 ) : PlaybackProgressRepository {
 
@@ -18,7 +19,7 @@ class LocalPlaybackProgressRepository(
     }
 }
 
-class LocalBookmarkRepository(
+class LocalBookmarkRepository @Inject constructor(
     private val store: PlaybackLocalStore
 ) : BookmarkRepository {
 

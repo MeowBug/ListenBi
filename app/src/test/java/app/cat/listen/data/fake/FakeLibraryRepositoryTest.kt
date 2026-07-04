@@ -1,6 +1,7 @@
 package app.cat.listen.data.fake
 
 import app.cat.listen.data.model.FavoriteItem
+import app.cat.listen.data.local.ListenItemSeeds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -15,7 +16,7 @@ class FakeLibraryRepositoryTest {
 
         val items = repository.getListenItems()
 
-        assertEquals(2, items.size)
+        assertEquals(ListenItemSeeds.items, items)
         assertTrue(items.all { it.sourceFavoriteItemId.isNotBlank() })
         assertTrue(items.any { it.coverUrl.isNotBlank() })
     }

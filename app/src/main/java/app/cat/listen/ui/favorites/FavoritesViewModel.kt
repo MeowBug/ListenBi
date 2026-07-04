@@ -6,9 +6,11 @@ import app.cat.listen.data.model.FavoriteItem
 import app.cat.listen.data.repository.FavoritesRepository
 import app.cat.listen.data.repository.LibraryRepository
 import app.cat.listen.player.ListeningSessionCoordinator
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import javax.inject.Inject
 
 data class FavoritesUiState(
     val collections: List<FavoriteCollection> = emptyList(),
@@ -17,7 +19,8 @@ data class FavoritesUiState(
     val feedbackMessage: String? = null
 )
 
-class FavoritesViewModel(
+@HiltViewModel
+class FavoritesViewModel @Inject constructor(
     private val favoritesRepository: FavoritesRepository,
     private val libraryRepository: LibraryRepository,
     private val listeningSessionCoordinator: ListeningSessionCoordinator

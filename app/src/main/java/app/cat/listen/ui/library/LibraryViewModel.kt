@@ -6,9 +6,11 @@ import app.cat.listen.data.repository.BookmarkRepository
 import app.cat.listen.data.repository.LibraryRepository
 import app.cat.listen.data.repository.PlaybackProgressRepository
 import app.cat.listen.player.ListeningSessionCoordinator
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import javax.inject.Inject
 
 data class LibraryEntryUiModel(
     val listenItem: ListenItem,
@@ -20,7 +22,8 @@ data class LibraryUiState(
     val entries: List<LibraryEntryUiModel> = emptyList()
 )
 
-class LibraryViewModel(
+@HiltViewModel
+class LibraryViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val playbackProgressRepository: PlaybackProgressRepository,
     private val bookmarkRepository: BookmarkRepository,

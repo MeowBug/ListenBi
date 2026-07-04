@@ -8,9 +8,11 @@ import app.cat.listen.player.ListeningSessionCoordinator
 import app.cat.listen.player.PlayerController
 import app.cat.listen.player.RecentListeningStore
 import app.cat.listen.player.PlayerUiState
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import javax.inject.Inject
 
 data class HomeListenItemUiModel(
     val listenItem: ListenItem,
@@ -25,7 +27,8 @@ data class HomeUiState(
     val libraryItems: List<HomeListenItemUiModel> = emptyList()
 )
 
-class HomeViewModel(
+@HiltViewModel
+class HomeViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val playbackProgressRepository: PlaybackProgressRepository,
     private val playerController: PlayerController,

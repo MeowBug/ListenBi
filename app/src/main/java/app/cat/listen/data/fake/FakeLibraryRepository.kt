@@ -1,34 +1,15 @@
 package app.cat.listen.data.fake
 
+import app.cat.listen.data.local.ListenItemSeeds
 import app.cat.listen.data.model.FavoriteItem
 import app.cat.listen.data.model.ListenItem
 import app.cat.listen.data.model.ListenSourceType
 import app.cat.listen.data.repository.LibraryRepository
+import javax.inject.Inject
 
-class FakeLibraryRepository : LibraryRepository {
+class FakeLibraryRepository @Inject constructor() : LibraryRepository {
 
-    private val listenItems = mutableListOf(
-        ListenItem(
-            id = "listen-android-architecture",
-            sourceFavoriteItemId = "video-android-architecture",
-            title = "Android 架构漫谈：从页面到播放器",
-            authorName = "移动开发茶话会",
-            coverUrl = "https://example.com/items/android-architecture.jpg",
-            totalDurationMs = 4_800_000L,
-            segmentCount = 3,
-            sourceType = ListenSourceType.MULTI_PART_VIDEO
-        ),
-        ListenItem(
-            id = "listen-history-night",
-            sourceFavoriteItemId = "video-history-night",
-            title = "夜航史记：海上贸易与港口故事",
-            authorName = "人文档案馆",
-            coverUrl = "https://example.com/items/history-night.jpg",
-            totalDurationMs = 5_100_000L,
-            segmentCount = 1,
-            sourceType = ListenSourceType.SINGLE_VIDEO
-        )
-    )
+    private val listenItems = ListenItemSeeds.items.toMutableList()
 
     override fun getListenItems(): List<ListenItem> = listenItems.toList()
 

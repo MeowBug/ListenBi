@@ -8,22 +8,17 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import app.cat.listen.ui.AppContainer
 import app.cat.listen.ui.favorites.FavoritesScreen
-import app.cat.listen.ui.favorites.FavoritesViewModel
 import app.cat.listen.ui.home.HomeScreen
-import app.cat.listen.ui.home.HomeViewModel
 import app.cat.listen.ui.player.PlayerScreen
-import app.cat.listen.ui.player.PlayerViewModel
 import app.cat.listen.ui.settings.SettingsScreen
 
 @Composable
@@ -31,7 +26,6 @@ fun ListenBiApp(
     modifier: Modifier = Modifier
 ) {
     val navController = rememberNavController()
-    val appContainer = remember { AppContainer.create() }
     val destinations = ListenBiDestination.bottomBarDestinations
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
@@ -75,15 +69,7 @@ fun ListenBiApp(
         ) {
             composable(ListenBiDestination.Home.route) {
                 HomeScreen(
-                    viewModel = remember {
-                        HomeViewModel(
-                            libraryRepository = appContainer.libraryRepository,
-                            playbackProgressRepository = appContainer.playbackProgressRepository,
-                            playerController = appContainer.playerController,
-                            recentListeningStore = appContainer.recentListeningStore,
-                            listeningSessionCoordinator = appContainer.listeningSessionCoordinator
-                        )
-                    },
+                    viewModel = hiltViewModel(),
                     innerPadding = innerPadding,
                     onOpenPlayer = {
                         navController.navigate(ListenBiDestination.Player.route)
@@ -92,13 +78,7 @@ fun ListenBiApp(
             }
             composable(ListenBiDestination.Favorites.route) {
                 FavoritesScreen(
-                    viewModel = remember {
-                        FavoritesViewModel(
-                            favoritesRepository = appContainer.favoritesRepository,
-                            libraryRepository = appContainer.libraryRepository,
-                            listeningSessionCoordinator = appContainer.listeningSessionCoordinator
-                        )
-                    },
+                    viewModel = hiltViewModel(),
                     innerPadding = innerPadding,
                     onOpenPlayer = {
                         navController.navigate(ListenBiDestination.Player.route)
@@ -107,13 +87,7 @@ fun ListenBiApp(
             }
             composable(ListenBiDestination.Player.route) {
                 PlayerScreen(
-                    viewModel = remember {
-                        PlayerViewModel(
-                            playerController = appContainer.playerController,
-                            bookmarkRepository = appContainer.bookmarkRepository,
-                            listeningSessionCoordinator = appContainer.listeningSessionCoordinator
-                        )
-                    },
+                    viewModel = hiltViewModel(),
                     innerPadding = innerPadding,
                     onBack = { navController.popBackStack() }
                 )

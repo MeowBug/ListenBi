@@ -6,17 +6,20 @@ import app.cat.listen.data.repository.BookmarkRepository
 import app.cat.listen.player.ListeningSessionCoordinator
 import app.cat.listen.player.PlayerController
 import app.cat.listen.player.PlayerUiState
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
+import javax.inject.Inject
 
 data class PlayerScreenUiState(
     val playerState: PlayerUiState = PlayerUiState(),
     val bookmarks: List<PlaybackBookmark> = emptyList()
 )
 
-class PlayerViewModel(
+@HiltViewModel
+class PlayerViewModel @Inject constructor(
     private val playerController: PlayerController,
     private val bookmarkRepository: BookmarkRepository,
     private val listeningSessionCoordinator: ListeningSessionCoordinator
