@@ -7,6 +7,7 @@ import javax.inject.Inject
 
 object BilibiliNetworkConstants {
     const val BASE_URL = "https://api.bilibili.com/"
+    const val PASSPORT_BASE_URL = "https://passport.bilibili.com/"
     const val HEADER_USER_AGENT = "User-Agent"
     const val HEADER_REFERER = "Referer"
     const val HEADER_ORIGIN = "Origin"

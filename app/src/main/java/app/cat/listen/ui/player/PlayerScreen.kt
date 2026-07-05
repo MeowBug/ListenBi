@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,6 +44,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -106,6 +108,8 @@ fun PlayerScreen(
                         onTogglePlayback = viewModel::togglePlayback,
                         onSkipForward = viewModel::skipForward,
                         onSelectPlaybackSpeed = viewModel::setPlaybackSpeed,
+                        speedAppliesOnlyToCurrentBook = state.speedAppliesOnlyToCurrentBook,
+                        onSpeedAppliesOnlyToCurrentBookChanged = viewModel::setSpeedAppliesOnlyToCurrentBook,
                         onAddBookmark = viewModel::addBookmark,
                         segmentCount = state.segmentCount,
                         onPlaySegment = viewModel::playSegment,
@@ -190,6 +194,8 @@ private fun PlayerPanel(
     onTogglePlayback: () -> Unit,
     onSkipForward: () -> Unit,
     onSelectPlaybackSpeed: (Float) -> Unit,
+    speedAppliesOnlyToCurrentBook: Boolean,
+    onSpeedAppliesOnlyToCurrentBookChanged: (Boolean) -> Unit,
     onAddBookmark: () -> Unit,
     segmentCount: Int,
     onPlaySegment: (Int) -> Unit,
@@ -264,10 +270,9 @@ private fun PlayerPanel(
     if (showSpeedPicker) {
         PlaybackSpeedDialog(
             currentSpeed = playerState.playbackSpeed,
-            onSelectSpeed = { speed ->
-                showSpeedPicker = false
-                onSelectPlaybackSpeed(speed)
-            },
+            appliesOnlyToCurrentBook = speedAppliesOnlyToCurrentBook,
+            onSpeedChanged = onSelectPlaybackSpeed,
+            onAppliesOnlyToCurrentBookChanged = onSpeedAppliesOnlyToCurrentBookChanged,
             onDismiss = { showSpeedPicker = false }
         )
     }
@@ -511,45 +516,51 @@ private fun SecondaryControlButton(
 @Composable
 private fun PlaybackSpeedDialog(
     currentSpeed: Float,
-    onSelectSpeed: (Float) -> Unit,
+    appliesOnlyToCurrentBook: Boolean,
+    onSpeedChanged: (Float) -> Unit,
+    onAppliesOnlyToCurrentBookChanged: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = "播放速度") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PLAYBACK_SPEEDS.forEach { speed ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelectSpeed(speed) },
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (speed.isSameSpeed(currentSpeed)) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainer
-                            }
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(
+                    text = formatSpeed(currentSpeed),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+                Slider(
+                    value = currentSpeed.coerceIn(MIN_PLAYBACK_SPEED, MAX_PLAYBACK_SPEED),
+                    onValueChange = { speed ->
+                        onSpeedChanged(roundPlaybackSpeed(speed))
+                    },
+                    valueRange = MIN_PLAYBACK_SPEED..MAX_PLAYBACK_SPEED,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                PlaybackSpeedMarkers()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = "仅用于本书",
+                            style = MaterialTheme.typography.titleSmall
                         )
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (speed.isSameSpeed(currentSpeed)) {
-                                Icon(
-                                    imageVector = Icons.Filled.PlayArrow,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            Text(
-                                text = formatSpeed(speed),
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                        }
+                        Text(
+                            text = if (appliesOnlyToCurrentBook) "只保存到当前听书条目" else "保存为全局播放速度",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
+                    Switch(
+                        checked = appliesOnlyToCurrentBook,
+                        onCheckedChange = onAppliesOnlyToCurrentBookChanged
+                    )
                 }
             }
         },
@@ -830,6 +841,37 @@ private fun formatSpeed(speed: Float): String {
 
 private fun Float.isSameSpeed(other: Float): Boolean = kotlin.math.abs(this - other) < SPEED_EPSILON
 
-private val PLAYBACK_SPEEDS = listOf(1f, 1.25f, 1.5f, 2f)
+private fun roundPlaybackSpeed(speed: Float): Float {
+    return (kotlin.math.floor(speed.coerceIn(MIN_PLAYBACK_SPEED, MAX_PLAYBACK_SPEED).toDouble() * 10.0 + 0.5) / 10.0).toFloat()
+}
+
+@Composable
+private fun PlaybackSpeedMarkers() {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top
+    ) {
+        PLAYBACK_SPEED_MARKERS.forEach { speed ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    modifier = Modifier
+                        .size(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = formatSpeed(speed),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
 
 private const val SPEED_EPSILON = 0.001f
+private const val MIN_PLAYBACK_SPEED = 0.5f
+private const val MAX_PLAYBACK_SPEED = 3f
+private val PLAYBACK_SPEED_MARKERS = listOf(0.5f, 1f, 1.5f, 2f, 2.5f, 3f)

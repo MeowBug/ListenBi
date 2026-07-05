@@ -14,6 +14,7 @@ import app.cat.listen.data.remote.BilibiliApiService
 import app.cat.listen.data.remote.BilibiliAuthInterceptor
 import app.cat.listen.data.remote.BilibiliFavoritesRepository
 import app.cat.listen.data.remote.BilibiliNetworkConstants
+import app.cat.listen.data.remote.BilibiliPassportApiService
 import app.cat.listen.data.remote.BilibiliRemoteDataSource
 import app.cat.listen.data.remote.BilibiliWbiKeyProvider
 import app.cat.listen.data.remote.DefaultBilibiliWbiKeyProvider
@@ -166,5 +167,20 @@ object AppProvidesModule {
             .addConverterFactory(json.asConverterFactory(contentType))
             .build()
             .create(BilibiliApiService::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideBilibiliPassportApiService(
+        okHttpClient: OkHttpClient,
+        json: Json
+    ): BilibiliPassportApiService {
+        val contentType = "application/json".toMediaType()
+        return Retrofit.Builder()
+            .baseUrl(BilibiliNetworkConstants.PASSPORT_BASE_URL)
+            .client(okHttpClient)
+            .addConverterFactory(json.asConverterFactory(contentType))
+            .build()
+            .create(BilibiliPassportApiService::class.java)
     }
 }

@@ -9,6 +9,10 @@ import app.cat.listen.player.PlaybackSourceResolver
 import app.cat.listen.player.RecentListeningStore
 import app.cat.listen.player.ResolvedPlaybackSource
 import app.cat.listen.data.model.ListenItem
+import app.cat.listen.data.remote.BilibiliPageDto
+import app.cat.listen.data.remote.BilibiliPlayUrlDto
+import app.cat.listen.data.remote.BilibiliRemoteDataSource
+import app.cat.listen.data.remote.BilibiliVideoDetailDto
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -43,7 +47,8 @@ class HomeViewModelTest {
                 playbackSourceResolver = FakePlaybackSourceResolver(),
                 playbackProgressRepository = progressRepository,
                 recentListeningStore = recentListeningStore
-            )
+            ),
+            remoteDataSource = FakeBilibiliRemoteDataSource()
         )
     }
 
@@ -68,6 +73,21 @@ class HomeViewModelTest {
                 segmentTitle = item.title,
                 headers = emptyMap()
             )
+        }
+    }
+
+    private class FakeBilibiliRemoteDataSource : BilibiliRemoteDataSource {
+        override suspend fun getVideoDetail(bvid: String?, aid: Long?): BilibiliVideoDetailDto {
+            return BilibiliVideoDetailDto(
+                aid = aid,
+                bvid = bvid,
+                title = "测试视频",
+                pages = listOf(BilibiliPageDto(cid = 1L, durationSeconds = 60L))
+            )
+        }
+
+        override suspend fun getPlayUrl(bvid: String?, aid: Long?, cid: Long): BilibiliPlayUrlDto {
+            return BilibiliPlayUrlDto()
         }
     }
 }

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import app.cat.listen.data.model.ListenItem
 import app.cat.listen.data.repository.LibraryRepository
 import app.cat.listen.data.repository.PlaybackProgressRepository
+import app.cat.listen.data.remote.BilibiliRemoteDataSource
 import app.cat.listen.player.ListeningSessionCoordinator
 import app.cat.listen.player.PlayerController
 import app.cat.listen.player.PlayerUiState
@@ -27,7 +28,12 @@ data class HomeListenItemUiModel(
 
 data class HomeUiState(
     val shelfItems: List<HomeListenItemUiModel> = emptyList(),
-    val expandedItemId: String? = null
+    val expandedItemId: String? = null,
+    val isAddDialogVisible: Boolean = false,
+    val videoInput: String = "",
+    val addErrorMessage: String? = null,
+    val addFeedbackMessage: String? = null,
+    val isAddingVideo: Boolean = false
 )
 
 @HiltViewModel
@@ -36,10 +42,11 @@ class HomeViewModel @Inject constructor(
     private val playbackProgressRepository: PlaybackProgressRepository,
     private val playerController: PlayerController,
     private val recentListeningStore: RecentListeningStore,
-    private val listeningSessionCoordinator: ListeningSessionCoordinator
+    private val listeningSessionCoordinator: ListeningSessionCoordinator,
+    private val remoteDataSource: BilibiliRemoteDataSource
 ) : ViewModel() {
 
-    private val mutableState = MutableStateFlow(loadState(expandedItemId = null))
+    private val mutableState = MutableStateFlow(loadState(expandedItemId = null, previous = null))
 
     val state: StateFlow<HomeUiState> = mutableState.asStateFlow()
 
@@ -64,7 +71,10 @@ class HomeViewModel @Inject constructor(
     }
 
     fun refresh() {
-        mutableState.value = loadState(expandedItemId = mutableState.value.expandedItemId)
+        mutableState.value = loadState(
+            expandedItemId = mutableState.value.expandedItemId,
+            previous = mutableState.value
+        )
     }
 
     fun toggleExpandedItem(listenItemId: String) {
@@ -79,6 +89,78 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    fun showAddDialog() {
+        mutableState.value = mutableState.value.copy(
+            isAddDialogVisible = true,
+            videoInput = "",
+            addErrorMessage = null,
+            addFeedbackMessage = null
+        )
+    }
+
+    fun hideAddDialog() {
+        if (!mutableState.value.isAddingVideo) {
+            mutableState.value = mutableState.value.copy(
+                isAddDialogVisible = false,
+                videoInput = "",
+                addErrorMessage = null
+            )
+        }
+    }
+
+    fun onVideoInputChanged(input: String) {
+        mutableState.value = mutableState.value.copy(videoInput = input, addErrorMessage = null)
+    }
+
+    fun addVideoFromInput() {
+        val parsed = BilibiliVideoInputParser.parse(mutableState.value.videoInput)
+        if (parsed is BilibiliVideoInput.Invalid) {
+            mutableState.value = mutableState.value.copy(addErrorMessage = parsed.message)
+            return
+        }
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(
+                isAddingVideo = true,
+                addErrorMessage = null,
+                addFeedbackMessage = null
+            )
+            runCatching {
+                val detail = when (parsed) {
+                    is BilibiliVideoInput.Bvid -> remoteDataSource.getVideoDetail(
+                        bvid = parsed.value,
+                        aid = null
+                    )
+                    is BilibiliVideoInput.Aid -> remoteDataSource.getVideoDetail(
+                        bvid = null,
+                        aid = parsed.value
+                    )
+                    is BilibiliVideoInput.Invalid -> error(parsed.message)
+                }
+                val beforeIds = libraryRepository.getListenItems().map { it.id }.toSet()
+                val created = libraryRepository.addListenItemFromVideoDetail(detail)
+                val wasExisting = created.id in beforeIds
+                created to wasExisting
+            }.onSuccess { (created, wasExisting) ->
+                val refreshed = loadState(expandedItemId = null, previous = mutableState.value)
+                mutableState.value = refreshed.copy(
+                    isAddDialogVisible = false,
+                    videoInput = "",
+                    isAddingVideo = false,
+                    addFeedbackMessage = if (wasExisting) {
+                        "已在书架中：${created.title}"
+                    } else {
+                        "已添加：${created.title}"
+                    }
+                )
+            }.onFailure { throwable ->
+                mutableState.value = mutableState.value.copy(
+                    isAddingVideo = false,
+                    addErrorMessage = throwable.message ?: "添加失败，请稍后重试"
+                )
+            }
+        }
+    }
+
     fun deleteListenItem(listenItemId: String) {
         val playerState = playerController.state.value
         if (playerState.nowPlaying?.listenItemId == listenItemId) {
@@ -86,10 +168,10 @@ class HomeViewModel @Inject constructor(
             listeningSessionCoordinator.persistCurrentProgress()
         }
         libraryRepository.deleteListenItem(listenItemId)
-        mutableState.value = loadState(expandedItemId = null)
+        mutableState.value = loadState(expandedItemId = null, previous = mutableState.value)
     }
 
-    private fun loadState(expandedItemId: String?): HomeUiState {
+    private fun loadState(expandedItemId: String?, previous: HomeUiState?): HomeUiState {
         val items = libraryRepository.getListenItems()
         val playerState = playerController.state.value
         val recentRank = recentListeningStore.recentIds.value
@@ -101,7 +183,12 @@ class HomeViewModel @Inject constructor(
         )
         return HomeUiState(
             shelfItems = sortedItems.map { it.toUiModel(playerState) },
-            expandedItemId = expandedItemId?.takeIf { id -> sortedItems.any { it.id == id } }
+            expandedItemId = expandedItemId?.takeIf { id -> sortedItems.any { it.id == id } },
+            isAddDialogVisible = previous?.isAddDialogVisible ?: false,
+            videoInput = previous?.videoInput.orEmpty(),
+            addErrorMessage = previous?.addErrorMessage,
+            addFeedbackMessage = previous?.addFeedbackMessage,
+            isAddingVideo = previous?.isAddingVideo ?: false
         )
     }
 

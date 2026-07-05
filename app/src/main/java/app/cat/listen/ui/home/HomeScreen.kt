@@ -25,15 +25,20 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -96,13 +101,31 @@ fun HomeScreen(
                 SectionTitle(
                     icon = Icons.AutoMirrored.Filled.LibraryBooks,
                     title = "书架",
+                    action = {
+                        IconButton(onClick = viewModel::showAddDialog) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = "添加听书条目"
+                            )
+                        }
+                    },
                     modifier = Modifier.dismissExpandedOnClick { viewModel.collapseExpandedItem() }
                 )
+            }
+            state.addFeedbackMessage?.let { message ->
+                item {
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.dismissExpandedOnClick { viewModel.collapseExpandedItem() }
+                    )
+                }
             }
             if (state.shelfItems.isEmpty()) {
                 item {
                     EmptyStateCard(
-                        text = "从收藏夹添加听书条目后会出现在这里",
+                        text = "从收藏夹或 BV/av 号添加听书条目后会出现在这里",
                         modifier = Modifier.dismissExpandedOnClick { viewModel.collapseExpandedItem() }
                     )
                 }
@@ -131,6 +154,17 @@ fun HomeScreen(
                 }
             }
         }
+
+        if (state.isAddDialogVisible) {
+            AddVideoDialog(
+                input = state.videoInput,
+                isAdding = state.isAddingVideo,
+                errorMessage = state.addErrorMessage,
+                onInputChanged = viewModel::onVideoInputChanged,
+                onConfirm = viewModel::addVideoFromInput,
+                onDismiss = viewModel::hideAddDialog
+            )
+        }
     }
 }
 
@@ -146,7 +180,8 @@ private fun Modifier.dismissExpandedOnClick(onDismiss: () -> Unit): Modifier {
 private fun SectionTitle(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    action: @Composable (() -> Unit)? = null
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -162,9 +197,56 @@ private fun SectionTitle(
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f)
         )
+        action?.invoke()
     }
+}
+
+@Composable
+private fun AddVideoDialog(
+    input: String,
+    isAdding: Boolean,
+    errorMessage: String?,
+    onInputChanged: (String) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = "添加听书条目") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = onInputChanged,
+                    singleLine = true,
+                    label = { Text(text = "BV 号或 av 号") },
+                    placeholder = { Text(text = "例如 BV1xx411c7mD 或 av170001") },
+                    isError = errorMessage != null,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                errorMessage?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, enabled = !isAdding) {
+                Text(text = if (isAdding) "添加中" else "添加")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isAdding) {
+                Text(text = "取消")
+            }
+        }
+    )
 }
 
 @Composable

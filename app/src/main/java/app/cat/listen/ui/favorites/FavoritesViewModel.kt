@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import app.cat.listen.data.remote.BilibiliLoginRequiredException
 import app.cat.listen.data.model.FavoriteCollection
 import app.cat.listen.data.model.FavoriteItem
+import app.cat.listen.data.preferences.FavoriteFilterPreferencesRepository
+import app.cat.listen.data.preferences.applyFavoriteCollectionFilter
 import app.cat.listen.data.repository.FavoritesRepository
 import app.cat.listen.data.repository.LibraryRepository
 import app.cat.listen.player.ListeningSessionCoordinator
@@ -13,6 +15,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
 data class FavoritesUiState(
@@ -32,7 +36,8 @@ data class FavoritesUiState(
 class FavoritesViewModel @Inject constructor(
     private val favoritesRepository: FavoritesRepository,
     private val libraryRepository: LibraryRepository,
-    private val listeningSessionCoordinator: ListeningSessionCoordinator
+    private val listeningSessionCoordinator: ListeningSessionCoordinator,
+    private val favoriteFilterPreferencesRepository: FavoriteFilterPreferencesRepository
 ) : ViewModel() {
 
     private val mutableState = MutableStateFlow(FavoritesUiState(isLoadingCollections = true))
@@ -40,6 +45,15 @@ class FavoritesViewModel @Inject constructor(
     val state: StateFlow<FavoritesUiState> = mutableState.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            combine(
+                favoriteFilterPreferencesRepository.favoriteFilterEnabled,
+                favoriteFilterPreferencesRepository.selectedFavoriteCollectionIds
+            ) { enabled, selectedIds -> enabled to selectedIds }
+                .collect {
+                    loadCollections()
+                }
+        }
         loadCollections()
     }
 
@@ -51,7 +65,10 @@ class FavoritesViewModel @Inject constructor(
                 isLoginRequired = false
             )
             runCatching {
-                favoritesRepository.getFavoriteCollections()
+                val collections = favoritesRepository.getFavoriteCollections()
+                val enabled = favoriteFilterPreferencesRepository.favoriteFilterEnabled.valueOnce()
+                val selectedIds = favoriteFilterPreferencesRepository.selectedFavoriteCollectionIds.valueOnce()
+                applyFavoriteCollectionFilter(collections, enabled, selectedIds)
             }.onSuccess { collections ->
                 mutableState.value = mutableState.value.copy(
                     collections = collections,
@@ -147,5 +164,9 @@ class FavoritesViewModel @Inject constructor(
 
     private fun Throwable.userMessage(): String {
         return message ?: "操作失败，请稍后重试"
+    }
+
+    private suspend fun <T> kotlinx.coroutines.flow.Flow<T>.valueOnce(): T {
+        return first()
     }
 }

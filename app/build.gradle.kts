@@ -67,6 +67,7 @@ dependencies {
     implementation(libs.retrofit)
     implementation(libs.retrofit.kotlinx.serialization)
     implementation(libs.coil.compose)
+    implementation(libs.zxing.core)
     compileOnly(libs.errorprone.annotations)
     ksp(libs.androidx.room.compiler)
     ksp(libs.hilt.compiler)

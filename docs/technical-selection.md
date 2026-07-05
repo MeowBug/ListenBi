@@ -95,15 +95,17 @@ Hilt 是更稳妥的依赖注入方案，因为项目很可能会逐步引入：
 9. Retrofit + OkHttp + Kotlinx Serialization
 10. Media3 + ExoPlayer
 11. Coil Compose
+12. ZXing Core
 
 当前新增依赖的职责：
 
 1. `Retrofit + OkHttp`：访问 Bilibili API、注入 Cookie 与通用请求头
 2. `kotlinx.serialization`：解析 Bilibili DTO
 3. `Room`：保存听书条目、播放进度和书签
-4. `DataStore`：保存 Cookie 与后台播放偏好
+4. `DataStore`：保存 Cookie、后台播放偏好和收藏夹筛选配置
 5. `Media3 + ExoPlayer`：播放真实 DASH 音频流
 6. `Coil`：展示收藏项与播放页封面
+7. `ZXing Core`：在设置页将 Bilibili 扫码登录 URL 生成为二维码位图
 
 ## 5. 实际落地建议
 

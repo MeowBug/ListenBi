@@ -13,6 +13,12 @@ interface ListenBiDao {
     @Query("SELECT * FROM listen_items WHERE sourceFavoriteItemId = :favoriteItemId LIMIT 1")
     suspend fun getListenItemByFavoriteItemId(favoriteItemId: String): ListenItemEntity?
 
+    @Query("SELECT * FROM listen_items WHERE bvid = :bvid LIMIT 1")
+    suspend fun getListenItemByBvid(bvid: String): ListenItemEntity?
+
+    @Query("SELECT * FROM listen_items WHERE aid = :aid LIMIT 1")
+    suspend fun getListenItemByAid(aid: Long): ListenItemEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertListenItem(item: ListenItemEntity)
 

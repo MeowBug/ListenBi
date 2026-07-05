@@ -17,6 +17,7 @@ data class BilibiliNavDto(
     @SerialName("isLogin") val isLogin: Boolean = false,
     val uname: String? = null,
     val mid: Long? = null,
+    val face: String? = null,
     @SerialName("wbi_img") val wbiImage: BilibiliWbiImageDto? = null
 )
 
@@ -105,7 +106,46 @@ data class BilibiliVideoDetailDto(
     val aid: Long? = null,
     val bvid: String? = null,
     val title: String? = null,
+    val pic: String? = null,
+    val owner: BilibiliOwnerDto? = null,
     val pages: List<BilibiliPageDto> = emptyList()
+)
+
+@Serializable
+data class BilibiliOwnerDto(
+    val name: String? = null
+)
+
+fun BilibiliVideoDetailDto.toListenItemInput(): ListenItemInput {
+    val safeBvid = bvid?.takeIf { it.isNotBlank() }
+    val safeAid = aid
+    val sourceId = safeBvid?.let { "bv-$it" } ?: safeAid?.let { "av-$it" }
+        ?: throw BilibiliApiException("视频详情缺少 bvid/aid")
+    val safePages = pages.ifEmpty { listOf(BilibiliPageDto(cid = 0L, durationSeconds = 0L)) }
+    val totalDurationMs = safePages.sumOf { it.durationSeconds.coerceAtLeast(0L) } * 1_000L
+    return ListenItemInput(
+        id = "listen-$sourceId",
+        sourceFavoriteItemId = "video-$sourceId",
+        title = title?.takeIf { it.isNotBlank() } ?: "未命名视频",
+        authorName = owner?.name?.takeIf { it.isNotBlank() } ?: "未知 UP 主",
+        coverUrl = pic.toHttpsUrl(),
+        totalDurationMs = totalDurationMs,
+        segmentCount = safePages.size.coerceAtLeast(1),
+        bvid = safeBvid,
+        aid = safeAid
+    )
+}
+
+data class ListenItemInput(
+    val id: String,
+    val sourceFavoriteItemId: String,
+    val title: String,
+    val authorName: String,
+    val coverUrl: String,
+    val totalDurationMs: Long,
+    val segmentCount: Int,
+    val bvid: String?,
+    val aid: Long?
 )
 
 @Serializable

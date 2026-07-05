@@ -3,6 +3,8 @@ package app.cat.listen.data.local
 import app.cat.listen.data.model.FavoriteItem
 import app.cat.listen.data.model.ListenItem
 import app.cat.listen.data.model.ListenSourceType
+import app.cat.listen.data.remote.BilibiliVideoDetailDto
+import app.cat.listen.data.remote.toListenItemInput
 import app.cat.listen.data.repository.LibraryRepository
 import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
@@ -33,6 +35,35 @@ class RoomLibraryRepository @Inject constructor(
             },
             bvid = favoriteItem.bvid,
             aid = favoriteItem.aid
+        )
+        dao.upsertListenItem(ListenItemEntity.fromModel(created))
+        created
+    }
+
+    override fun addListenItemFromVideoDetail(videoDetail: BilibiliVideoDetailDto): ListenItem = runBlocking {
+        videoDetail.bvid?.takeIf { it.isNotBlank() }?.let { bvid ->
+            dao.getListenItemByBvid(bvid)?.toModel()?.let { return@runBlocking it }
+        }
+        videoDetail.aid?.let { aid ->
+            dao.getListenItemByAid(aid)?.toModel()?.let { return@runBlocking it }
+        }
+
+        val input = videoDetail.toListenItemInput()
+        val created = ListenItem(
+            id = input.id,
+            sourceFavoriteItemId = input.sourceFavoriteItemId,
+            title = input.title,
+            authorName = input.authorName,
+            coverUrl = input.coverUrl,
+            totalDurationMs = input.totalDurationMs,
+            segmentCount = input.segmentCount,
+            sourceType = if (input.segmentCount > 1) {
+                ListenSourceType.MULTI_PART_VIDEO
+            } else {
+                ListenSourceType.SINGLE_VIDEO
+            },
+            bvid = input.bvid,
+            aid = input.aid
         )
         dao.upsertListenItem(ListenItemEntity.fromModel(created))
         created

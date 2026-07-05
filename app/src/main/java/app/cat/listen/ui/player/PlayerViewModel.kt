@@ -3,6 +3,7 @@ package app.cat.listen.ui.player
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.cat.listen.data.preferences.PlaybackSettingsRepository
+import app.cat.listen.data.preferences.PlaybackSpeedPreferences
 import app.cat.listen.data.model.PlaybackBookmark
 import app.cat.listen.data.repository.LibraryRepository
 import app.cat.listen.data.repository.BookmarkRepository
@@ -22,6 +23,7 @@ data class PlayerScreenUiState(
     val playerState: PlayerUiState = PlayerUiState(),
     val bookmarks: List<PlaybackBookmark> = emptyList(),
     val segmentCount: Int = 1,
+    val speedAppliesOnlyToCurrentBook: Boolean = false,
     val editingBookmarkId: String? = null,
     val editingBookmarkNote: String = ""
 )
@@ -40,16 +42,39 @@ class PlayerViewModel @Inject constructor(
     )
 
     val state: StateFlow<PlayerScreenUiState> = mutableState.asStateFlow()
+    private var globalPlaybackSpeed = 1f
+    private var bookPlaybackSpeeds: Map<String, Float> = emptyMap()
 
     init {
+        viewModelScope.launch {
+            playbackSettingsRepository.globalPlaybackSpeed.collect { speed ->
+                globalPlaybackSpeed = speed
+                applyStoredSpeedForCurrentItem()
+            }
+        }
+        viewModelScope.launch {
+            playbackSettingsRepository.bookPlaybackSpeeds.collect { speeds ->
+                bookPlaybackSpeeds = speeds
+                applyStoredSpeedForCurrentItem()
+            }
+        }
         viewModelScope.launch {
             playerController.state.collect { playerState ->
                 val listenItemId = playerState.nowPlaying?.listenItemId
                 val current = mutableState.value
+                val effectiveSpeed = PlaybackSpeedPreferences.resolvePlaybackSpeed(
+                    listenItemId = listenItemId,
+                    globalSpeed = globalPlaybackSpeed,
+                    bookSpeeds = bookPlaybackSpeeds
+                )
+                if (!playerState.playbackSpeed.isSameSpeed(effectiveSpeed)) {
+                    playerController.setPlaybackSpeed(effectiveSpeed)
+                }
                 mutableState.value = PlayerScreenUiState(
-                    playerState = playerState,
+                    playerState = playerController.state.value,
                     bookmarks = listenItemId?.let(bookmarkRepository::getBookmarks).orEmpty(),
                     segmentCount = (listenItemId?.let(::segmentCountFor) ?: 1).coerceAtLeast(1),
+                    speedAppliesOnlyToCurrentBook = current.speedAppliesOnlyToCurrentBook,
                     editingBookmarkId = current.editingBookmarkId,
                     editingBookmarkNote = current.editingBookmarkNote
                 )
@@ -64,6 +89,7 @@ class PlayerViewModel @Inject constructor(
             playerState = playerState,
             bookmarks = listenItemId?.let(bookmarkRepository::getBookmarks).orEmpty(),
             segmentCount = (listenItemId?.let(::segmentCountFor) ?: 1).coerceAtLeast(1),
+            speedAppliesOnlyToCurrentBook = mutableState.value.speedAppliesOnlyToCurrentBook,
             editingBookmarkId = mutableState.value.editingBookmarkId,
             editingBookmarkNote = mutableState.value.editingBookmarkNote
         )
@@ -98,8 +124,21 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun setPlaybackSpeed(speed: Float) {
-        playerController.setPlaybackSpeed(speed)
+        val safeSpeed = PlaybackSpeedPreferences.sanitizePlaybackSpeed(speed)
+        playerController.setPlaybackSpeed(safeSpeed)
+        viewModelScope.launch {
+            val listenItemId = playerController.state.value.nowPlaying?.listenItemId
+            if (mutableState.value.speedAppliesOnlyToCurrentBook && listenItemId != null) {
+                playbackSettingsRepository.setBookPlaybackSpeed(listenItemId, safeSpeed)
+            } else {
+                playbackSettingsRepository.setGlobalPlaybackSpeed(safeSpeed)
+            }
+        }
         refresh()
+    }
+
+    fun setSpeedAppliesOnlyToCurrentBook(enabled: Boolean) {
+        mutableState.value = mutableState.value.copy(speedAppliesOnlyToCurrentBook = enabled)
     }
 
     fun addBookmark() {
@@ -201,5 +240,22 @@ class PlayerViewModel @Inject constructor(
             .firstOrNull { it.id == listenItemId }
             ?.segmentCount
             ?: 1
+    }
+
+    private fun applyStoredSpeedForCurrentItem() {
+        val listenItemId = playerController.state.value.nowPlaying?.listenItemId
+        val speed = PlaybackSpeedPreferences.resolvePlaybackSpeed(
+            listenItemId = listenItemId,
+            globalSpeed = globalPlaybackSpeed,
+            bookSpeeds = bookPlaybackSpeeds
+        )
+        if (!playerController.state.value.playbackSpeed.isSameSpeed(speed)) {
+            playerController.setPlaybackSpeed(speed)
+            refresh()
+        }
+    }
+
+    private fun Float.isSameSpeed(other: Float): Boolean {
+        return kotlin.math.abs(this - other) < 0.001f
     }
 }

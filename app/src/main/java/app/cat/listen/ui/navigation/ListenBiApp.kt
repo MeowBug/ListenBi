@@ -29,36 +29,41 @@ fun ListenBiApp(
     val destinations = ListenBiDestination.bottomBarDestinations
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+    val shouldShowBottomBar = destinations.any { destination ->
+        currentDestination?.hierarchy?.any { it.route == destination.route } == true
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         bottomBar = {
-            NavigationBar {
-                destinations.forEach { destination ->
-                    val selected = currentDestination
-                        ?.hierarchy
-                        ?.any { it.route == destination.route } == true
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            navController.navigate(destination.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
+            if (shouldShowBottomBar) {
+                NavigationBar {
+                    destinations.forEach { destination ->
+                        val selected = currentDestination
+                            ?.hierarchy
+                            ?.any { it.route == destination.route } == true
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                navController.navigate(destination.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
                                 }
-                                launchSingleTop = true
-                                restoreState = true
+                            },
+                            icon = {
+                                Icon(
+                                    imageVector = destination.navIcon,
+                                    contentDescription = destination.label
+                                )
+                            },
+                            label = {
+                                Text(text = destination.label)
                             }
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = destination.navIcon,
-                                contentDescription = destination.label
-                            )
-                        },
-                        label = {
-                            Text(text = destination.label)
-                        }
-                    )
+                        )
+                    }
                 }
             }
         }
