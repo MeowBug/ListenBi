@@ -1,7 +1,6 @@
 package app.cat.listen.player
 
 import androidx.media3.common.Player
-import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -12,9 +11,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -23,23 +25,23 @@ import kotlin.math.min
 
 @Singleton
 class Media3PlayerController @Inject constructor(
-    private val exoPlayer: ExoPlayer
+    private val exoPlayer: ExoPlayer,
+    private val playbackServiceStarter: PlaybackServiceStarter
 ) : PlayerController {
 
     private val mutableState = MutableStateFlow(PlayerUiState())
+    private val mutableEvents = MutableSharedFlow<PlayerEvent>(extraBufferCapacity = 1)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var progressJob: Job? = null
 
     override val state: StateFlow<PlayerUiState> = mutableState.asStateFlow()
+    override val events: Flow<PlayerEvent> = mutableEvents.asSharedFlow()
 
     init {
         exoPlayer.addListener(
             object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    mutableState.value = mutableState.value.copy(
-                        isPlaying = isPlaying,
-                        positionMs = currentPosition()
-                    )
+                    updatePlaybackSnapshot(isPlaying = isPlaying)
                     if (isPlaying) {
                         startProgressUpdates()
                     } else {
@@ -50,11 +52,17 @@ class Media3PlayerController @Inject constructor(
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_ENDED) {
                         stopProgressUpdates()
-                        mutableState.value = mutableState.value.copy(
-                            isPlaying = false,
-                            positionMs = currentPosition()
-                        )
+                        updatePlaybackSnapshot(isPlaying = false)
+                        mutableEvents.tryEmit(PlayerEvent.PlaybackEnded)
                     }
+                }
+
+                override fun onPositionDiscontinuity(
+                    oldPosition: Player.PositionInfo,
+                    newPosition: Player.PositionInfo,
+                    reason: Int
+                ) {
+                    mutableState.value = mutableState.value.copy(positionMs = newPosition.positionMs)
                 }
             }
         )
@@ -65,8 +73,9 @@ class Media3PlayerController @Inject constructor(
         startPositionMs: Long,
         source: ResolvedPlaybackSource?
     ) {
+        playbackServiceStarter.start()
         if (source != null) {
-            val mediaItem = MediaItem.fromUri(source.url)
+            val mediaItem = PlaybackMediaItemFactory.create(nowPlayingItem, source)
             val dataSourceFactory = DefaultHttpDataSource.Factory()
                 .setDefaultRequestProperties(source.headers)
             val mediaSource = DefaultMediaSourceFactory(dataSourceFactory)
@@ -135,6 +144,13 @@ class Media3PlayerController @Inject constructor(
 
     private fun currentPosition(): Long {
         return exoPlayer.currentPosition.coerceAtLeast(mutableState.value.positionMs)
+    }
+
+    private fun updatePlaybackSnapshot(isPlaying: Boolean) {
+        mutableState.value = mutableState.value.copy(
+            isPlaying = isPlaying,
+            positionMs = currentPosition()
+        )
     }
 
     private fun startProgressUpdates() {

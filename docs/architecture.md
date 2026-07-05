@@ -157,7 +157,7 @@
 3. 请求播放地址时优先选择 DASH audio 中带宽最高的音频流
 4. 将音频 URL 和必要请求头交给 Media3/ExoPlayer
 5. 多 P 当前支持按本地进度中的 `segmentIndex` 恢复，也支持在播放页通过弹窗列表手动选择分 P
-6. 自动连续播放下一 P 暂不实现
+6. 单个分 P 播放结束后会自动继续下一 P，最后一 P 结束时保存当前进度并停止自动切换
 
 Bilibili 接口属于外部非官方依赖，字段、签名和访问限制都可能变化。所有这类变化必须控制在 `data.remote` 和 `player` 的播放源解析边界内。
 
@@ -168,6 +168,15 @@ Bilibili 接口属于外部非官方依赖，字段、签名和访问限制都�
 1. `PlaybackSourceResolver`：把听书条目解析为可播放音频源
 2. `PlayerController`：封装 Media3/ExoPlayer，暴露播放状态、跳转和暂停继续动作
 3. `ListeningSessionCoordinator`：协调播放源解析、进度读取、进度保存和本地听书库写入
+
+后台播放通知约定：
+
+1. 后台播放通知基于 Media3 `MediaSessionService`，不自建独立通知体系
+2. `ListenBiPlaybackService` 持有与 UI 共用的 `ExoPlayer` 对应的 `MediaSession`
+3. 通知展示当前听书条目的标题、作者/副标题、封面和播放状态
+4. 通知按钮第一版固定为后退 30 秒、播放/暂停、前进 30 秒
+5. 点击通知主体应打开应用并导航到播放页
+6. 这是 ListenBi 本地播放器体验，不代表 Bilibili 官方播放入口
 
 本地状态约定：
 

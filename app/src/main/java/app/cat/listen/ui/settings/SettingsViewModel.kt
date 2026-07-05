@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.cat.listen.data.model.FavoriteCollection
 import app.cat.listen.data.preferences.AppThemeMode
 import app.cat.listen.data.preferences.FavoriteFilterPreferencesRepository
+import app.cat.listen.data.preferences.PlaybackSettingsDefaults
 import app.cat.listen.data.preferences.PlaybackSettingsRepository
 import app.cat.listen.data.preferences.ThemePreferencesRepository
 import app.cat.listen.data.remote.BilibiliLoginRequiredException
@@ -41,7 +42,7 @@ data class SettingsUiState(
     val isFavoriteFilterDialogVisible: Boolean = false,
     val isLoadingFilterCollections: Boolean = false,
     val filterErrorMessage: String? = null,
-    val backgroundPlaybackEnabled: Boolean = false,
+    val backgroundPlaybackEnabled: Boolean = PlaybackSettingsDefaults.BACKGROUND_PLAYBACK_ENABLED,
     val themeMode: AppThemeMode = AppThemeMode.DEFAULT,
     val isThemeDialogVisible: Boolean = false
 )

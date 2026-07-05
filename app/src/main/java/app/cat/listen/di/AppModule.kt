@@ -112,7 +112,10 @@ object AppProvidesModule {
     @Provides
     @Singleton
     fun provideExoPlayer(@ApplicationContext context: Context): ExoPlayer {
-        return ExoPlayer.Builder(context).build()
+        return ExoPlayer.Builder(context)
+            .setSeekBackIncrementMs(30_000L)
+            .setSeekForwardIncrementMs(30_000L)
+            .build()
     }
 
     @Provides

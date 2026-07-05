@@ -1,8 +1,11 @@
 package app.cat.listen.player
 
 import app.cat.listen.data.model.NowPlayingItem
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.max
 import kotlin.math.min
@@ -10,8 +13,10 @@ import kotlin.math.min
 class FakePlayerController : PlayerController {
 
     private val mutableState = MutableStateFlow(PlayerUiState())
+    private val mutableEvents = MutableSharedFlow<PlayerEvent>(extraBufferCapacity = 1)
 
     override val state: StateFlow<PlayerUiState> = mutableState.asStateFlow()
+    override val events: Flow<PlayerEvent> = mutableEvents.asSharedFlow()
 
     override fun play(
         nowPlayingItem: NowPlayingItem,
@@ -63,6 +68,10 @@ class FakePlayerController : PlayerController {
 
     override fun setPlaybackSpeed(speed: Float) {
         mutableState.value = mutableState.value.copy(playbackSpeed = speed.coerceIn(MIN_SPEED, MAX_SPEED))
+    }
+
+    fun emitPlaybackEnded() {
+        mutableEvents.tryEmit(PlayerEvent.PlaybackEnded)
     }
 
     private companion object {

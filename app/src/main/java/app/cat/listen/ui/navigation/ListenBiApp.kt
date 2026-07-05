@@ -7,6 +7,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -23,12 +24,21 @@ import app.cat.listen.ui.settings.SettingsScreen
 
 @Composable
 fun ListenBiApp(
+    openPlayerRequest: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val navController = rememberNavController()
     val destinations = ListenBiDestination.bottomBarDestinations
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+
+    LaunchedEffect(openPlayerRequest) {
+        if (openPlayerRequest > 0) {
+            navController.navigate(ListenBiDestination.Player.route) {
+                launchSingleTop = true
+            }
+        }
+    }
     val shouldShowBottomBar = destinations.any { destination ->
         currentDestination?.hierarchy?.any { it.route == destination.route } == true
     }

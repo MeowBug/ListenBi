@@ -1,7 +1,12 @@
 package app.cat.listen.player
 
 import app.cat.listen.data.model.NowPlayingItem
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+
+sealed interface PlayerEvent {
+    data object PlaybackEnded : PlayerEvent
+}
 
 data class PlayerUiState(
     val nowPlaying: NowPlayingItem? = null,
@@ -13,6 +18,7 @@ data class PlayerUiState(
 
 interface PlayerController {
     val state: StateFlow<PlayerUiState>
+    val events: Flow<PlayerEvent>
 
     fun play(
         nowPlayingItem: NowPlayingItem,

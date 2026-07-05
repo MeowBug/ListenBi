@@ -19,7 +19,9 @@ class PlaybackSettingsRepository @Inject constructor(
     @param:ApplicationContext private val context: Context
 ) {
     val backgroundPlaybackEnabled: Flow<Boolean> = context.playbackSettingsDataStore.data
-        .map { preferences -> preferences[BACKGROUND_PLAYBACK_ENABLED] ?: false }
+        .map { preferences ->
+            preferences[BACKGROUND_PLAYBACK_ENABLED] ?: PlaybackSettingsDefaults.BACKGROUND_PLAYBACK_ENABLED
+        }
 
     val globalPlaybackSpeed: Flow<Float> = context.playbackSettingsDataStore.data
         .map { preferences ->
@@ -57,6 +59,10 @@ class PlaybackSettingsRepository @Inject constructor(
         val GLOBAL_PLAYBACK_SPEED = floatPreferencesKey("global_playback_speed")
         val BOOK_PLAYBACK_SPEEDS = stringPreferencesKey("book_playback_speeds")
     }
+}
+
+object PlaybackSettingsDefaults {
+    const val BACKGROUND_PLAYBACK_ENABLED = true
 }
 
 object PlaybackSpeedPreferences {

@@ -4,16 +4,68 @@ import app.cat.listen.data.model.ListenItem
 import app.cat.listen.data.model.NowPlayingItem
 import app.cat.listen.data.model.PlaybackProgress
 import app.cat.listen.data.repository.PlaybackProgressRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 class ListeningSessionCoordinator(
     private val playerController: PlayerController,
     private val playbackSourceResolver: PlaybackSourceResolver,
     private val playbackProgressRepository: PlaybackProgressRepository,
-    private val recentListeningStore: RecentListeningStore
+    private val recentListeningStore: RecentListeningStore,
+    private val coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 ) {
+    private var currentListenItem: ListenItem? = null
+    private val eventsJob: Job
+    private val stateJob: Job
+    private var lastPersistedSnapshot: ProgressSnapshot? = null
+
+    init {
+        eventsJob = coroutineScope.launch {
+            playerController.events.collect { event ->
+                if (event is PlayerEvent.PlaybackEnded) {
+                    playNextSegmentIfAvailable()
+                }
+            }
+        }
+        stateJob = coroutineScope.launch {
+            playerController.state.collectLatest { state ->
+                val nowPlaying = state.nowPlaying
+                if (nowPlaying == null) {
+                    return@collectLatest
+                }
+                if (!state.isPlaying) {
+                    persistProgress(force = true)
+                    return@collectLatest
+                }
+                while (true) {
+                    delay(PROGRESS_PERSIST_INTERVAL_MS)
+                    persistProgress(force = false)
+                }
+            }
+        }
+    }
+
+    fun close() {
+        eventsJob.cancel()
+        stateJob.cancel()
+    }
+
     suspend fun play(listenItem: ListenItem) {
+        currentListenItem = listenItem
         val currentPlayerState = playerController.state.value
         val currentNowPlaying = currentPlayerState.nowPlaying
+        if (currentNowPlaying?.listenItemId == listenItem.id) {
+            if (!currentPlayerState.isPlaying) {
+                playerController.resume()
+                persistCurrentProgress()
+            }
+            return
+        }
         val liveProgress = if (currentNowPlaying?.listenItemId == listenItem.id) {
             PlaybackProgress(
                 listenItemId = listenItem.id,
@@ -41,25 +93,15 @@ class ListeningSessionCoordinator(
             startPositionMs = progress?.positionMs ?: 0L,
             source = source
         )
-        liveProgress?.let(playbackProgressRepository::savePlaybackProgress)
-        recentListeningStore.markPlayed(listenItem.id)
+        liveProgress?.let(::saveProgress)
     }
 
     fun persistCurrentProgress() {
-        val playerState = playerController.state.value
-        val nowPlaying = playerState.nowPlaying ?: return
-        playbackProgressRepository.savePlaybackProgress(
-            PlaybackProgress(
-                listenItemId = nowPlaying.listenItemId,
-                segmentIndex = nowPlaying.segmentIndex,
-                positionMs = playerState.positionMs,
-                updatedAtEpochMs = System.currentTimeMillis()
-            )
-        )
-        recentListeningStore.markPlayed(nowPlaying.listenItemId)
+        persistProgress(force = true)
     }
 
     suspend fun playSegment(listenItem: ListenItem, segmentIndex: Int, startPositionMs: Long = 0L) {
+        currentListenItem = listenItem
         val source = playbackSourceResolver.resolve(
             item = listenItem,
             segmentIndex = segmentIndex
@@ -76,7 +118,7 @@ class ListeningSessionCoordinator(
             startPositionMs = startPositionMs.coerceAtLeast(0L),
             source = source
         )
-        playbackProgressRepository.savePlaybackProgress(
+        saveProgress(
             PlaybackProgress(
                 listenItemId = listenItem.id,
                 segmentIndex = source.segmentIndex,
@@ -84,6 +126,62 @@ class ListeningSessionCoordinator(
                 updatedAtEpochMs = System.currentTimeMillis()
             )
         )
-        recentListeningStore.markPlayed(listenItem.id)
+    }
+
+    private suspend fun playNextSegmentIfAvailable() {
+        val listenItem = currentListenItem ?: return
+        val nowPlaying = playerController.state.value.nowPlaying ?: return
+        val nextSegmentIndex = nowPlaying.segmentIndex + 1
+        if (nextSegmentIndex >= listenItem.segmentCount) {
+            persistCurrentProgress()
+            return
+        }
+        playSegment(
+            listenItem = listenItem,
+            segmentIndex = nextSegmentIndex,
+            startPositionMs = 0L
+        )
+    }
+
+    private fun persistProgress(force: Boolean) {
+        val progress = currentPlaybackProgress() ?: return
+        val snapshot = progress.toSnapshot()
+        if (!force && snapshot == lastPersistedSnapshot) return
+        saveProgress(progress)
+    }
+
+    private fun saveProgress(progress: PlaybackProgress) {
+        playbackProgressRepository.savePlaybackProgress(progress)
+        lastPersistedSnapshot = progress.toSnapshot()
+        recentListeningStore.markPlayed(progress.listenItemId)
+    }
+
+    private fun currentPlaybackProgress(): PlaybackProgress? {
+        val playerState = playerController.state.value
+        val nowPlaying = playerState.nowPlaying ?: return null
+        return PlaybackProgress(
+            listenItemId = nowPlaying.listenItemId,
+            segmentIndex = nowPlaying.segmentIndex,
+            positionMs = playerState.positionMs,
+            updatedAtEpochMs = System.currentTimeMillis()
+        )
+    }
+
+    private fun PlaybackProgress.toSnapshot(): ProgressSnapshot {
+        return ProgressSnapshot(
+            listenItemId = listenItemId,
+            segmentIndex = segmentIndex,
+            positionMs = positionMs
+        )
+    }
+
+    private data class ProgressSnapshot(
+        val listenItemId: String,
+        val segmentIndex: Int,
+        val positionMs: Long
+    )
+
+    private companion object {
+        const val PROGRESS_PERSIST_INTERVAL_MS = 1_000L
     }
 }

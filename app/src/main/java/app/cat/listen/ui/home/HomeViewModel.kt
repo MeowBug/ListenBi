@@ -62,6 +62,15 @@ class HomeViewModel @Inject constructor(
     }
 
     fun play(listenItem: ListenItem) {
+        val playerState = playerController.state.value
+        if (playerState.nowPlaying?.listenItemId == listenItem.id) {
+            if (!playerState.isPlaying) {
+                playerController.resume()
+                listeningSessionCoordinator.persistCurrentProgress()
+                refresh()
+            }
+            return
+        }
         viewModelScope.launch {
             runCatching {
                 listeningSessionCoordinator.play(listenItem)
