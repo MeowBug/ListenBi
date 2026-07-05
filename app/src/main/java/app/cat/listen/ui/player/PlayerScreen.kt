@@ -1,5 +1,6 @@
 package app.cat.listen.ui.player
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,20 +11,27 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Forward30
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay30
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -45,10 +53,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,68 +75,109 @@ fun PlayerScreen(
     LaunchedEffect(Unit) {
         viewModel.refresh()
     }
+    BackHandler(onBack = onBack)
     val state by viewModel.state.collectAsState()
-    val playerState = state.playerState
+    var showMoreSettings by remember { mutableStateOf(false) }
 
-    LazyColumn(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .padding(innerPadding),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        contentPadding = PaddingValues(16.dp)
+            .background(MaterialTheme.colorScheme.background)
+            .padding(innerPadding)
     ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                }
-                Text(
-                    text = "播放",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-        item {
-            if (playerState.nowPlaying == null) {
-                EmptyPlayerCard()
-            } else {
-                PlayerPanel(
-                    playerState = playerState,
-                    onSeek = viewModel::seekTo,
-                    onSkipBackward = viewModel::skipBackward,
-                    onTogglePlayback = viewModel::togglePlayback,
-                    onSkipForward = viewModel::skipForward,
-                    onAddBookmark = viewModel::addBookmark,
-                    segmentCount = state.segmentCount,
-                    onPlaySegment = viewModel::playSegment
-                )
-            }
-        }
-        if (state.bookmarks.isNotEmpty()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
+            contentPadding = PaddingValues(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 28.dp)
+        ) {
             item {
-                Text(
-                    text = "书签",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                ImmersiveTopBar(
+                    title = if (state.playerState.nowPlaying == null) "ListenBi" else "正在听",
+                    onBack = onBack,
+                    onMore = { showMoreSettings = true }
                 )
             }
-            items(state.bookmarks, key = { it.id }) { bookmark ->
-                BookmarkCard(
-                    bookmark = bookmark,
-                    editing = state.editingBookmarkId == bookmark.id,
-                    editingNote = state.editingBookmarkNote,
-                    onClick = { viewModel.jumpToBookmark(bookmark) },
-                    onStartRename = { viewModel.startRenameBookmark(bookmark) },
-                    onEditingNoteChanged = viewModel::updateEditingBookmarkNote,
-                    onConfirmRename = viewModel::confirmRenameBookmark,
-                    onCancelRename = viewModel::cancelRenameBookmark,
-                    onDelete = { viewModel.deleteBookmark(bookmark.id) }
-                )
+            item {
+                state.playerState.nowPlaying?.let { _ ->
+                    PlayerPanel(
+                        playerState = state.playerState,
+                        onSeek = viewModel::seekTo,
+                        onSkipBackward = viewModel::skipBackward,
+                        onTogglePlayback = viewModel::togglePlayback,
+                        onSkipForward = viewModel::skipForward,
+                        onSelectPlaybackSpeed = viewModel::setPlaybackSpeed,
+                        onAddBookmark = viewModel::addBookmark,
+                        segmentCount = state.segmentCount,
+                        onPlaySegment = viewModel::playSegment,
+                        onOpenMore = { showMoreSettings = true }
+                    )
+                } ?: EmptyPlayerCard()
             }
+            if (state.bookmarks.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "书签",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                items(state.bookmarks, key = { it.id }) { bookmark ->
+                    BookmarkCard(
+                        bookmark = bookmark,
+                        editing = state.editingBookmarkId == bookmark.id,
+                        editingNote = state.editingBookmarkNote,
+                        onClick = { viewModel.jumpToBookmark(bookmark) },
+                        onStartRename = { viewModel.startRenameBookmark(bookmark) },
+                        onEditingNoteChanged = viewModel::updateEditingBookmarkNote,
+                        onConfirmRename = viewModel::confirmRenameBookmark,
+                        onCancelRename = viewModel::cancelRenameBookmark,
+                        onDelete = { viewModel.deleteBookmark(bookmark.id) }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showMoreSettings) {
+        PlaybackMoreDialog(onDismiss = { showMoreSettings = false })
+    }
+}
+
+@Composable
+private fun ImmersiveTopBar(
+    title: String,
+    onBack: () -> Unit,
+    onMore: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "返回",
+                tint = MaterialTheme.colorScheme.onBackground
+            )
+        }
+        Text(
+            text = title,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        IconButton(onClick = onMore) {
+            Icon(
+                imageVector = Icons.Filled.MoreVert,
+                contentDescription = "更多",
+                tint = MaterialTheme.colorScheme.onBackground
+            )
         }
     }
 }
@@ -139,115 +189,64 @@ private fun PlayerPanel(
     onSkipBackward: () -> Unit,
     onTogglePlayback: () -> Unit,
     onSkipForward: () -> Unit,
+    onSelectPlaybackSpeed: (Float) -> Unit,
     onAddBookmark: () -> Unit,
     segmentCount: Int,
     onPlaySegment: (Int) -> Unit,
+    onOpenMore: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val nowPlaying = playerState.nowPlaying ?: return
     var showSegmentPicker by remember { mutableStateOf(false) }
+    var showSpeedPicker by remember { mutableStateOf(false) }
     val progress = if (nowPlaying.durationMs > 0L) {
         (playerState.positionMs.toFloat() / nowPlaying.durationMs.toFloat()).coerceIn(0f, 1f)
     } else {
         0f
     }
+    val canPlayPreviousSegment = segmentCount > 1 && nowPlaying.segmentIndex > 0
+    val canPlayNextSegment = segmentCount > 1 && nowPlaying.segmentIndex < segmentCount - 1
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        verticalArrangement = Arrangement.spacedBy(28.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(0.78f)
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            CoverImage(
-                url = nowPlaying.coverUrl,
-                title = nowPlaying.title,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = nowPlaying.title,
-                style = MaterialTheme.typography.titleLarge,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = nowPlaying.subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Slider(
-                value = progress,
-                onValueChange = onSeek,
-                enabled = playerState.canSeek
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = formatDuration(playerState.positionMs),
-                    style = MaterialTheme.typography.labelSmall
-                )
-                Text(
-                    text = formatDuration(nowPlaying.durationMs),
-                    style = MaterialTheme.typography.labelSmall
-                )
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onSkipBackward) {
-                Icon(Icons.Filled.Replay30, contentDescription = "回退 30 秒")
-            }
-            FilledIconButton(
-                onClick = onTogglePlayback,
-                modifier = Modifier.size(64.dp)
-            ) {
-                Icon(
-                    imageVector = if (playerState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (playerState.isPlaying) "暂停" else "播放",
-                    modifier = Modifier.size(34.dp)
-                )
-            }
-            IconButton(onClick = onSkipForward) {
-                Icon(Icons.Filled.Forward30, contentDescription = "快进 30 秒")
-            }
-            IconButton(onClick = onAddBookmark) {
-                Icon(Icons.Filled.BookmarkAdd, contentDescription = "添加书签")
-            }
-        }
-        if (segmentCount > 1) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
-                    onClick = { showSegmentPicker = true },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(text = "选择分 P：P${nowPlaying.segmentIndex + 1}/$segmentCount")
-                }
-            }
-        }
+        NowPlayingHeader(
+            coverUrl = nowPlaying.coverUrl,
+            title = nowPlaying.title,
+            subtitle = nowPlaying.subtitle,
+            segmentText = "P${nowPlaying.segmentIndex + 1}/$segmentCount"
+        )
+        ListeningFocusPanel(
+            title = nowPlaying.title,
+            subtitle = nowPlaying.subtitle,
+            segmentText = "P${nowPlaying.segmentIndex + 1}/$segmentCount",
+            progressText = "${formatDuration(playerState.positionMs)} / ${formatDuration(nowPlaying.durationMs)}"
+        )
+        ImmersiveProgress(
+            progress = progress,
+            positionMs = playerState.positionMs,
+            durationMs = nowPlaying.durationMs,
+            canSeek = playerState.canSeek,
+            onSeek = onSeek
+        )
+        PrimaryControls(
+            isPlaying = playerState.isPlaying,
+            canPlayPreviousSegment = canPlayPreviousSegment,
+            canPlayNextSegment = canPlayNextSegment,
+            onSkipBackward = onSkipBackward,
+            onPlayPreviousSegment = { onPlaySegment(nowPlaying.segmentIndex - 1) },
+            onTogglePlayback = onTogglePlayback,
+            onPlayNextSegment = { onPlaySegment(nowPlaying.segmentIndex + 1) },
+            onSkipForward = onSkipForward
+        )
+        SecondaryControls(
+            speedLabel = formatSpeed(playerState.playbackSpeed),
+            onOpenSegments = { showSegmentPicker = true },
+            onOpenSpeed = { showSpeedPicker = true },
+            onAddBookmark = onAddBookmark,
+            onOpenMore = onOpenMore
+        )
     }
 
     if (showSegmentPicker) {
@@ -261,6 +260,305 @@ private fun PlayerPanel(
             onDismiss = { showSegmentPicker = false }
         )
     }
+
+    if (showSpeedPicker) {
+        PlaybackSpeedDialog(
+            currentSpeed = playerState.playbackSpeed,
+            onSelectSpeed = { speed ->
+                showSpeedPicker = false
+                onSelectPlaybackSpeed(speed)
+            },
+            onDismiss = { showSpeedPicker = false }
+        )
+    }
+}
+
+@Composable
+private fun NowPlayingHeader(
+    coverUrl: String,
+    title: String,
+    subtitle: String,
+    segmentText: String,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CoverImage(
+            url = coverUrl,
+            title = title,
+            modifier = Modifier.size(72.dp)
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "$subtitle · $segmentText",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun ListeningFocusPanel(
+    title: String,
+    subtitle: String,
+    segmentText: String,
+    progressText: String,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(132.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "$segmentText · $progressText",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun ImmersiveProgress(
+    progress: Float,
+    positionMs: Long,
+    durationMs: Long,
+    canSeek: Boolean,
+    onSeek: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "${formatDuration(positionMs)}/${formatDuration(durationMs)}",
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.Bold
+        )
+        Slider(
+            value = progress,
+            onValueChange = onSeek,
+            enabled = canSeek,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun PrimaryControls(
+    isPlaying: Boolean,
+    canPlayPreviousSegment: Boolean,
+    canPlayNextSegment: Boolean,
+    onSkipBackward: () -> Unit,
+    onPlayPreviousSegment: () -> Unit,
+    onTogglePlayback: () -> Unit,
+    onPlayNextSegment: () -> Unit,
+    onSkipForward: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onSkipBackward, modifier = Modifier.size(54.dp)) {
+            Icon(Icons.Filled.Replay30, contentDescription = "回退 30 秒")
+        }
+        IconButton(
+            onClick = onPlayPreviousSegment,
+            enabled = canPlayPreviousSegment,
+            modifier = Modifier.size(54.dp)
+        ) {
+            Icon(Icons.Filled.SkipPrevious, contentDescription = "上一分 P")
+        }
+        FilledIconButton(
+            onClick = onTogglePlayback,
+            modifier = Modifier.size(76.dp)
+        ) {
+            Icon(
+                imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                contentDescription = if (isPlaying) "暂停" else "播放",
+                modifier = Modifier.size(42.dp)
+            )
+        }
+        IconButton(
+            onClick = onPlayNextSegment,
+            enabled = canPlayNextSegment,
+            modifier = Modifier.size(54.dp)
+        ) {
+            Icon(Icons.Filled.SkipNext, contentDescription = "下一分 P")
+        }
+        IconButton(onClick = onSkipForward, modifier = Modifier.size(54.dp)) {
+            Icon(Icons.Filled.Forward30, contentDescription = "快进 30 秒")
+        }
+    }
+}
+
+@Composable
+private fun SecondaryControls(
+    speedLabel: String,
+    onOpenSegments: () -> Unit,
+    onOpenSpeed: () -> Unit,
+    onAddBookmark: () -> Unit,
+    onOpenMore: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SecondaryControlButton(
+            icon = Icons.AutoMirrored.Filled.PlaylistPlay,
+            label = "目录",
+            onClick = onOpenSegments
+        )
+        SecondaryControlButton(
+            icon = Icons.Filled.Speed,
+            label = speedLabel,
+            onClick = onOpenSpeed
+        )
+        SecondaryControlButton(
+            icon = Icons.Filled.BookmarkAdd,
+            label = "加书签",
+            onClick = onAddBookmark
+        )
+        SecondaryControlButton(
+            icon = Icons.Filled.MoreVert,
+            label = "更多",
+            onClick = onOpenMore
+        )
+    }
+}
+
+@Composable
+private fun SecondaryControlButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .width(72.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(imageVector = icon, contentDescription = label, tint = MaterialTheme.colorScheme.primary)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun PlaybackSpeedDialog(
+    currentSpeed: Float,
+    onSelectSpeed: (Float) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = "播放速度") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PLAYBACK_SPEEDS.forEach { speed ->
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelectSpeed(speed) },
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (speed.isSameSpeed(currentSpeed)) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainer
+                            }
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (speed.isSameSpeed(currentSpeed)) {
+                                Icon(
+                                    imageVector = Icons.Filled.PlayArrow,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Text(
+                                text = formatSpeed(speed),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) {
+                Text(text = "关闭")
+            }
+        }
+    )
 }
 
 @Composable
@@ -320,34 +618,60 @@ private fun SegmentPickerDialog(
 }
 
 @Composable
+private fun PlaybackMoreDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = "播放设置") },
+        text = {
+            Text(
+                text = "当前版本支持目录、倍速和书签。更多播放设置会在后续版本扩展。",
+                style = MaterialTheme.typography.bodyMedium
+            )
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) {
+                Text(text = "关闭")
+            }
+        }
+    )
+}
+
+@Composable
 private fun CoverImage(
     url: String,
     title: String,
     modifier: Modifier = Modifier
 ) {
-    if (url.isBlank()) {
-        CoverPlaceholder(title = title, modifier = modifier)
-        return
-    }
-    AsyncImage(
-        model = url,
-        contentDescription = title,
+    val coverUrl = url.toDisplayImageUrl()
+    Box(
         modifier = modifier
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(12.dp)),
-        contentScale = ContentScale.Crop
-    )
+            .clip(RoundedCornerShape(8.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        CoverPlaceholder(title = title, hasCoverUrl = coverUrl.isNotBlank())
+        if (coverUrl.isNotBlank()) {
+            AsyncImage(
+                model = coverUrl,
+                contentDescription = title,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        }
+    }
 }
 
 @Composable
 private fun CoverPlaceholder(
     title: String,
+    hasCoverUrl: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val initial = title.trim().take(1).ifBlank { "听" }
+    val label = if (hasCoverUrl) initial else "无封面"
     Box(
         modifier = modifier
-            .aspectRatio(1f)
-            .clip(RoundedCornerShape(12.dp))
+            .fillMaxSize()
             .background(
                 Brush.linearGradient(
                     listOf(
@@ -359,10 +683,16 @@ private fun CoverPlaceholder(
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = title.take(1),
+            text = label,
             color = Color.White,
-            style = MaterialTheme.typography.displayMedium,
-            fontWeight = FontWeight.Bold
+            style = if (label.length > 1) {
+                MaterialTheme.typography.labelLarge
+            } else {
+                MaterialTheme.typography.headlineMedium
+            },
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -381,7 +711,9 @@ private fun BookmarkCard(
     modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
     ) {
         Column(
             modifier = Modifier
@@ -403,7 +735,11 @@ private fun BookmarkCard(
                         .weight(1f)
                         .clickable(enabled = !editing, onClick = onClick)
                 ) {
-                    Text(text = bookmark.note, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = bookmark.note,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                     Text(
                         text = "第 ${bookmark.segmentIndex + 1} 段 · ${formatDuration(bookmark.positionMs)}",
                         style = MaterialTheme.typography.bodySmall,
@@ -443,16 +779,21 @@ private fun BookmarkCard(
 
 @Composable
 private fun EmptyPlayerCard(modifier: Modifier = Modifier) {
-    Card(modifier = modifier.fillMaxWidth()) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    ) {
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             LinearProgressIndicator(progress = { 0f }, modifier = Modifier.fillMaxWidth())
             Text(
                 text = "还没有播放内容",
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = "从首页或收藏夹选择条目",
@@ -463,7 +804,14 @@ private fun EmptyPlayerCard(modifier: Modifier = Modifier) {
     }
 }
 
-private fun formatMinutes(durationMs: Long): Long = durationMs / 60_000L
+private fun String.toDisplayImageUrl(): String {
+    val rawUrl = trim()
+    return when {
+        rawUrl.startsWith("//") -> "https:$rawUrl"
+        rawUrl.startsWith("http://") -> "https://${rawUrl.removePrefix("http://")}"
+        else -> rawUrl
+    }
+}
 
 private fun formatDuration(durationMs: Long): String {
     val totalSeconds = durationMs / 1_000L
@@ -471,3 +819,17 @@ private fun formatDuration(durationMs: Long): String {
     val seconds = totalSeconds % 60L
     return "$minutes:${seconds.toString().padStart(2, '0')}"
 }
+
+private fun formatSpeed(speed: Float): String {
+    return if (speed % 1f == 0f) {
+        "${speed.toInt()}x"
+    } else {
+        "${speed}x"
+    }
+}
+
+private fun Float.isSameSpeed(other: Float): Boolean = kotlin.math.abs(this - other) < SPEED_EPSILON
+
+private val PLAYBACK_SPEEDS = listOf(1f, 1.25f, 1.5f, 2f)
+
+private const val SPEED_EPSILON = 0.001f

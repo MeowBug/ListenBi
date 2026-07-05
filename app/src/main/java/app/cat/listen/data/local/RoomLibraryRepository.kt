@@ -38,4 +38,10 @@ class RoomLibraryRepository @Inject constructor(
         created
     }
 
+    override fun deleteListenItem(listenItemId: String) = runBlocking {
+        dao.deleteBookmarksForListenItem(listenItemId)
+        dao.deletePlaybackProgress(listenItemId)
+        dao.deleteListenItem(listenItemId)
+    }
+
 }

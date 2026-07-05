@@ -29,6 +29,14 @@ class RoomLibraryRepositoryTest {
             listenItems.add(item)
         }
 
+        override suspend fun deleteListenItem(listenItemId: String) {
+            listenItems.removeAll { it.id == listenItemId }
+        }
+
+        override suspend fun deletePlaybackProgress(listenItemId: String) = Unit
+
+        override suspend fun deleteBookmarksForListenItem(listenItemId: String) = Unit
+
         override suspend fun getPlaybackProgress(listenItemId: String): PlaybackProgressEntity? = null
 
         override suspend fun upsertPlaybackProgress(progress: PlaybackProgressEntity) = Unit

@@ -2,6 +2,7 @@ package app.cat.listen.player
 
 import androidx.media3.common.Player
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -74,12 +75,14 @@ class Media3PlayerController @Inject constructor(
             exoPlayer.prepare()
         }
         exoPlayer.seekTo(startPositionMs.coerceAtLeast(0L))
+        exoPlayer.playbackParameters = PlaybackParameters(mutableState.value.playbackSpeed)
         exoPlayer.play()
         mutableState.value = PlayerUiState(
             nowPlaying = nowPlayingItem,
             isPlaying = true,
             positionMs = startPositionMs.coerceAtLeast(0L),
-            canSeek = true
+            canSeek = true,
+            playbackSpeed = mutableState.value.playbackSpeed
         )
         startProgressUpdates()
     }
@@ -124,6 +127,12 @@ class Media3PlayerController @Inject constructor(
         seekTo(max(current.positionMs - SEEK_STEP_MS, 0L))
     }
 
+    override fun setPlaybackSpeed(speed: Float) {
+        val safeSpeed = speed.coerceIn(MIN_SPEED, MAX_SPEED)
+        exoPlayer.playbackParameters = PlaybackParameters(safeSpeed)
+        mutableState.value = mutableState.value.copy(playbackSpeed = safeSpeed)
+    }
+
     private fun currentPosition(): Long {
         return exoPlayer.currentPosition.coerceAtLeast(mutableState.value.positionMs)
     }
@@ -151,5 +160,7 @@ class Media3PlayerController @Inject constructor(
     private companion object {
         const val SEEK_STEP_MS = 30_000L
         const val PROGRESS_UPDATE_INTERVAL_MS = 1_000L
+        const val MIN_SPEED = 0.5f
+        const val MAX_SPEED = 3f
     }
 }

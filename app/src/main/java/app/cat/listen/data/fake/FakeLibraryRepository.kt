@@ -35,4 +35,8 @@ class FakeLibraryRepository @Inject constructor() : LibraryRepository {
         listenItems.add(created)
         return created
     }
+
+    override fun deleteListenItem(listenItemId: String) {
+        listenItems.removeAll { it.id == listenItemId }
+    }
 }

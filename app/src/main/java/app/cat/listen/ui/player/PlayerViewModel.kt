@@ -97,6 +97,11 @@ class PlayerViewModel @Inject constructor(
         refresh()
     }
 
+    fun setPlaybackSpeed(speed: Float) {
+        playerController.setPlaybackSpeed(speed)
+        refresh()
+    }
+
     fun addBookmark() {
         val playerState = playerController.state.value
         val nowPlaying = playerState.nowPlaying ?: return

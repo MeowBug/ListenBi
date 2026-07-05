@@ -7,7 +7,8 @@ data class PlayerUiState(
     val nowPlaying: NowPlayingItem? = null,
     val isPlaying: Boolean = false,
     val positionMs: Long = 0L,
-    val canSeek: Boolean = true
+    val canSeek: Boolean = true,
+    val playbackSpeed: Float = 1f
 )
 
 interface PlayerController {
@@ -28,4 +29,6 @@ interface PlayerController {
     fun skipForward()
 
     fun skipBackward()
+
+    fun setPlaybackSpeed(speed: Float)
 }

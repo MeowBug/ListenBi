@@ -99,6 +99,10 @@ class ListeningSessionCoordinatorTest {
         override fun skipForward() = Unit
 
         override fun skipBackward() = Unit
+
+        override fun setPlaybackSpeed(speed: Float) {
+            mutableState.value = mutableState.value.copy(playbackSpeed = speed)
+        }
     }
 
     private class FakePlaybackSourceResolver : PlaybackSourceResolver {

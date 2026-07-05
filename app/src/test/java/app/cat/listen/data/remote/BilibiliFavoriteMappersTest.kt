@@ -13,7 +13,7 @@ class BilibiliFavoriteMappersTest {
             id = 42L,
             title = "稍后听",
             mediaCount = 18,
-            cover = "https://example.com/cover.jpg"
+            cover = "//i0.hdslb.com/bfs/cover.jpg"
         )
 
         val collection = dto.toFavoriteCollection()
@@ -21,7 +21,7 @@ class BilibiliFavoriteMappersTest {
         assertEquals("42", collection.id)
         assertEquals("稍后听", collection.title)
         assertEquals("Bilibili 收藏夹", collection.description)
-        assertEquals("https://example.com/cover.jpg", collection.coverUrl)
+        assertEquals("https://i0.hdslb.com/bfs/cover.jpg", collection.coverUrl)
         assertEquals(18, collection.itemCount)
     }
 
@@ -31,7 +31,7 @@ class BilibiliFavoriteMappersTest {
             id = 1001L,
             bvid = "BV1xx411c7mD",
             title = "长篇小说 第一集",
-            cover = "https://example.com/video.jpg",
+            cover = "http://i1.hdslb.com/bfs/video.jpg",
             intro = "简介",
             upper = BilibiliUpperDto(name = "故事电台"),
             durationSeconds = 3_661L,
@@ -45,6 +45,7 @@ class BilibiliFavoriteMappersTest {
         assertEquals("42", item.collectionId)
         assertEquals("长篇小说 第一集", item.title)
         assertEquals("故事电台", item.uploaderName)
+        assertEquals("https://i1.hdslb.com/bfs/video.jpg", item.coverUrl)
         assertEquals(3_661_000L, item.durationMs)
         assertEquals(1_700_000_000_000L, item.publishedAtEpochMs)
         assertTrue(item.isMultiPart)

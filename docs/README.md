@@ -14,17 +14,15 @@
    应用架构、模块边界与核心数据流说明。
 5. [development-rules.md](/Users/huan/Project/ListenBi/docs/development-rules.md)
    项目级开发规范与实现约束。
-6. [multi-agent-development.md](/Users/huan/Project/ListenBi/docs/multi-agent-development.md)
-   基于当前仓库现状的多 Agent 并行开发拆分方案。
-7. [master-agent-handoff.md](/Users/huan/Project/ListenBi/docs/master-agent-handoff.md)
-   提供给新主控 Agent 的执行文档与子 Agent 派发模板。
 
 当前实现状态：
 
 1. 已具备真实 Bilibili 收藏夹读取、登录态检查和音频流播放的一期能力。
 2. 播放进度、书签、听书库条目继续以本地 Room 数据为准。
 3. Cookie 通过设置页手动配置并保存在本机 DataStore，禁止写入仓库。
-4. `master-agent-handoff.md`、`multi-agent-development.md` 和 `docs/superpowers/` 下的计划文档保留为早期规划记录，不代表当前最新实现状态。
+4. 首页当前为单一书架，不再拆分“正在听、近期听、可继续”等多个区域。
+5. 播放页当前为音频优先布局，支持目录、倍速、书签、前后跳转和多 P 切换。
+6. 过时的早期多 Agent 拆分和主控交接文档已删除，当前状态以本目录保留文档和代码为准。
 
 维护规则：
 

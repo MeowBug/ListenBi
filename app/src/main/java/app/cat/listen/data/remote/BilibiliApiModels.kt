@@ -44,7 +44,7 @@ fun BilibiliFavoriteFolderDto.toFavoriteCollection(): FavoriteCollection {
         id = id.toString(),
         title = title.ifBlank { "未命名收藏夹" },
         description = "Bilibili 收藏夹",
-        coverUrl = cover.orEmpty(),
+        coverUrl = cover.toHttpsUrl(),
         itemCount = mediaCount
     )
 }
@@ -81,7 +81,7 @@ fun BilibiliFavoriteResourceDto.toFavoriteItem(collectionId: String): FavoriteIt
         collectionId = collectionId,
         title = title.ifBlank { "未命名视频" },
         uploaderName = upper?.name?.takeIf { it.isNotBlank() } ?: "未知 UP 主",
-        coverUrl = cover.orEmpty(),
+        coverUrl = cover.toHttpsUrl(),
         durationMs = (durationSeconds ?: 0L).coerceAtLeast(0L) * 1_000L,
         publishedAtEpochMs = (pubtimeSeconds ?: 0L).coerceAtLeast(0L) * 1_000L,
         isMultiPart = safePartCount > 1,
@@ -89,6 +89,15 @@ fun BilibiliFavoriteResourceDto.toFavoriteItem(collectionId: String): FavoriteIt
         bvid = safeBvid,
         aid = id
     )
+}
+
+private fun String?.toHttpsUrl(): String {
+    val rawUrl = this?.trim().orEmpty()
+    return when {
+        rawUrl.startsWith("//") -> "https:$rawUrl"
+        rawUrl.startsWith("http://") -> "https://${rawUrl.removePrefix("http://")}"
+        else -> rawUrl
+    }
 }
 
 @Serializable

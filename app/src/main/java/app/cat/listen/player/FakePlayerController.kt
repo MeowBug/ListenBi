@@ -22,7 +22,8 @@ class FakePlayerController : PlayerController {
             nowPlaying = nowPlayingItem,
             isPlaying = true,
             positionMs = startPositionMs.coerceAtLeast(0L),
-            canSeek = true
+            canSeek = true,
+            playbackSpeed = mutableState.value.playbackSpeed
         )
     }
 
@@ -60,7 +61,13 @@ class FakePlayerController : PlayerController {
         )
     }
 
+    override fun setPlaybackSpeed(speed: Float) {
+        mutableState.value = mutableState.value.copy(playbackSpeed = speed.coerceIn(MIN_SPEED, MAX_SPEED))
+    }
+
     private companion object {
         const val SEEK_STEP_MS = 30_000L
+        const val MIN_SPEED = 0.5f
+        const val MAX_SPEED = 3f
     }
 }

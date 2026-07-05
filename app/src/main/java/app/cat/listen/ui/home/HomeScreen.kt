@@ -1,7 +1,12 @@
 package app.cat.listen.ui.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,10 +21,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -31,12 +38,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,60 +64,82 @@ fun HomeScreen(
         viewModel.refresh()
     }
     val state by viewModel.state.collectAsState()
+    val listState = rememberLazyListState()
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(innerPadding),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        contentPadding = PaddingValues(16.dp)
-    ) {
-        item {
-            SectionTitle(icon = Icons.Filled.Headphones, title = "正在听")
-        }
-        item {
-            state.nowPlaying?.let { item ->
-                ListenItemCard(
-                    item = item,
-                    emphasized = true,
-                    onClick = {
-                        viewModel.play(item.listenItem)
-                        onOpenPlayer()
-                    }
-                )
-            } ?: EmptyStateCard(text = "从收藏夹选择一条内容开始收听")
-        }
-        item {
-            SectionTitle(icon = Icons.Filled.History, title = "近期听")
-        }
-        if (state.recentItems.isEmpty()) {
-            item {
-                EmptyStateCard(text = "播放过的内容会出现在这里")
-            }
-        } else {
-            items(state.recentItems, key = { "recent-${it.listenItem.id}" }) { item ->
-                ListenItemCard(
-                    item = item,
-                    onClick = {
-                        viewModel.play(item.listenItem)
-                        onOpenPlayer()
-                    }
-                )
-            }
-        }
-        item {
-            SectionTitle(icon = Icons.Filled.PlayArrow, title = "可继续")
-        }
-        items(state.libraryItems, key = { "library-${it.listenItem.id}" }) { item ->
-            ListenItemCard(
-                item = item,
-                onClick = {
-                    viewModel.play(item.listenItem)
-                    onOpenPlayer()
-                }
-            )
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) {
+            viewModel.collapseExpandedItem()
         }
     }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(innerPadding)
+            .pointerInput(state.expandedItemId) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+                    val up = waitForUpOrCancellation(pass = PointerEventPass.Final)
+                    if (up != null && !up.isConsumed) {
+                        viewModel.collapseExpandedItem()
+                    }
+                }
+            }
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(16.dp)
+        ) {
+            item {
+                SectionTitle(
+                    icon = Icons.AutoMirrored.Filled.LibraryBooks,
+                    title = "书架",
+                    modifier = Modifier.dismissExpandedOnClick { viewModel.collapseExpandedItem() }
+                )
+            }
+            if (state.shelfItems.isEmpty()) {
+                item {
+                    EmptyStateCard(
+                        text = "从收藏夹添加听书条目后会出现在这里",
+                        modifier = Modifier.dismissExpandedOnClick { viewModel.collapseExpandedItem() }
+                    )
+                }
+            } else {
+                items(state.shelfItems, key = { it.listenItem.id }) { item ->
+                    val isExpanded = state.expandedItemId == item.listenItem.id
+                    ListenItemCard(
+                        item = item,
+                        expanded = isExpanded,
+                        onClick = {
+                            if (!isExpanded) {
+                                viewModel.collapseExpandedItem()
+                            }
+                            viewModel.play(item.listenItem)
+                            onOpenPlayer()
+                        },
+                        onLongClick = { viewModel.toggleExpandedItem(item.listenItem.id) },
+                        onPlayClick = {
+                            if (!isExpanded) {
+                                viewModel.collapseExpandedItem()
+                            }
+                            viewModel.playOrPause(item.listenItem)
+                        },
+                        onDeleteClick = { viewModel.deleteListenItem(item.listenItem.id) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun Modifier.dismissExpandedOnClick(onDismiss: () -> Unit): Modifier {
+    return combinedClickable(
+        interactionSource = MutableInteractionSource(),
+        indication = null,
+        onClick = onDismiss
+    )
 }
 
 @Composable
@@ -136,18 +168,27 @@ private fun SectionTitle(
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun ListenItemCard(
     item: HomeListenItemUiModel,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onPlayClick: () -> Unit,
+    onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier,
-    emphasized: Boolean = false
+    expanded: Boolean = false
 ) {
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick
+            ),
         colors = CardDefaults.cardColors(
-            containerColor = if (emphasized) {
+            containerColor = if (item.isNowPlaying) {
                 MaterialTheme.colorScheme.primaryContainer
             } else {
                 MaterialTheme.colorScheme.surfaceContainer
@@ -177,21 +218,43 @@ private fun ListenItemCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                LinearProgressIndicator(
-                    progress = { item.progressFraction },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    text = item.progressText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                if (item.shouldShowProgress) {
+                    LinearProgressIndicator(
+                        progress = { item.progressFraction },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = item.progressText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            androidx.compose.material3.IconButton(onClick = onPlayClick) {
+                Icon(
+                    imageVector = if (item.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = if (item.isPlaying) "暂停" else "播放",
+                    tint = MaterialTheme.colorScheme.primary
                 )
             }
-            Icon(
-                imageVector = Icons.Filled.PlayArrow,
-                contentDescription = "播放",
-                tint = MaterialTheme.colorScheme.primary
-            )
+        }
+        if (expanded) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 96.dp, end = 12.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                androidx.compose.material3.TextButton(onClick = onDeleteClick) {
+                    Icon(
+                        imageVector = Icons.Filled.Delete,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(text = "删除")
+                }
+            }
         }
     }
 }
@@ -201,34 +264,66 @@ private fun CoverPlaceholder(
     item: ListenItem,
     modifier: Modifier = Modifier
 ) {
-    if (item.coverUrl.isNotBlank()) {
-        AsyncImage(
-            model = item.coverUrl,
-            contentDescription = item.title,
-            modifier = modifier
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(8.dp)),
-            contentScale = ContentScale.Crop
-        )
-        return
-    }
-    val colors = listOf(
-        MaterialTheme.colorScheme.primary,
-        MaterialTheme.colorScheme.tertiary
-    )
+    val coverUrl = item.coverUrl.toDisplayImageUrl()
     Box(
         modifier = modifier
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(8.dp))
-            .background(Brush.linearGradient(colors)),
+            .clip(RoundedCornerShape(8.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        CoverFallback(item = item, hasCoverUrl = coverUrl.isNotBlank())
+        if (coverUrl.isNotBlank()) {
+            AsyncImage(
+                model = coverUrl,
+                contentDescription = item.title,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        }
+    }
+}
+
+@Composable
+private fun CoverFallback(
+    item: ListenItem,
+    hasCoverUrl: Boolean
+) {
+    val initial = item.title.trim().take(1).ifBlank { "听" }
+    val label = if (hasCoverUrl) initial else "无封面"
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.primary,
+                        MaterialTheme.colorScheme.tertiary
+                    )
+                )
+            ),
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = item.title.take(1),
-            style = MaterialTheme.typography.headlineMedium,
+            text = label,
+            style = if (label.length > 1) {
+                MaterialTheme.typography.labelLarge
+            } else {
+                MaterialTheme.typography.headlineMedium
+            },
             color = Color.White,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+private fun String.toDisplayImageUrl(): String {
+    val rawUrl = trim()
+    return when {
+        rawUrl.startsWith("//") -> "https:$rawUrl"
+        rawUrl.startsWith("http://") -> "https://${rawUrl.removePrefix("http://")}"
+        else -> rawUrl
     }
 }
 

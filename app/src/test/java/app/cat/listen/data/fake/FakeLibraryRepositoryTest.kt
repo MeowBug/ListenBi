@@ -68,4 +68,14 @@ class FakeLibraryRepositoryTest {
         assertEquals(first, second)
         assertEquals(3, allItems.size)
     }
+
+    @Test
+    fun deleteListenItem_removesItemFromLibrary() {
+        val repository = FakeLibraryRepository()
+        val item = repository.getListenItems().first()
+
+        repository.deleteListenItem(item.id)
+
+        assertFalse(repository.getListenItems().any { it.id == item.id })
+    }
 }

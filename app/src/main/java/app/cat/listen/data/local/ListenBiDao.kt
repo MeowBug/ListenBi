@@ -16,6 +16,15 @@ interface ListenBiDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertListenItem(item: ListenItemEntity)
 
+    @Query("DELETE FROM listen_items WHERE id = :listenItemId")
+    suspend fun deleteListenItem(listenItemId: String)
+
+    @Query("DELETE FROM playback_progress WHERE listenItemId = :listenItemId")
+    suspend fun deletePlaybackProgress(listenItemId: String)
+
+    @Query("DELETE FROM playback_bookmarks WHERE listenItemId = :listenItemId")
+    suspend fun deleteBookmarksForListenItem(listenItemId: String)
+
     @Query("SELECT * FROM playback_progress WHERE listenItemId = :listenItemId LIMIT 1")
     suspend fun getPlaybackProgress(listenItemId: String): PlaybackProgressEntity?
 
