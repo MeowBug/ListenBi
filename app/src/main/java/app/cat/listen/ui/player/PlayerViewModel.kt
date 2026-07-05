@@ -2,7 +2,7 @@ package app.cat.listen.ui.player
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.cat.listen.data.preferences.PlaybackSettingsRepository
+import app.cat.listen.data.preferences.PlaybackSettingsStore
 import app.cat.listen.data.preferences.PlaybackSpeedPreferences
 import app.cat.listen.data.model.PlaybackBookmark
 import app.cat.listen.data.repository.LibraryRepository
@@ -33,7 +33,7 @@ class PlayerViewModel @Inject constructor(
     private val playerController: PlayerController,
     private val libraryRepository: LibraryRepository,
     private val bookmarkRepository: BookmarkRepository,
-    private val playbackSettingsRepository: PlaybackSettingsRepository,
+    private val playbackSettingsRepository: PlaybackSettingsStore,
     private val listeningSessionCoordinator: ListeningSessionCoordinator
 ) : ViewModel() {
 

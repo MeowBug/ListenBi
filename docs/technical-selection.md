@@ -1,118 +1,106 @@
 # ListenBi 技术选型说明
 
-## 1. 推荐技术栈
+## 1. 当前技术基线
 
-当前项目推荐采用以下 Android 技术栈：
+ListenBi 当前以 Android 原生技术栈为主，核心选择如下：
 
 1. `Kotlin`
 2. `Jetpack Compose`
 3. `Material 3`
 4. `Navigation Compose`
 5. `ViewModel + StateFlow`
-6. `Retrofit + OkHttp + Kotlinx Serialization`
-7. `Room + DataStore`
-8. `Media3 + ExoPlayer + MediaSessionService`
-9. `Hilt`
-10. `Paging 3`
+6. `Hilt`
+7. `Retrofit + OkHttp + Kotlinx Serialization`
+8. `Room`
+9. `DataStore`
+10. `Media3 + ExoPlayer + MediaSessionService`
+11. `Coil`
+12. `ZXing Core`
 
-## 2. 为什么这套技术栈适合 ListenBi
+## 2. 选型理由
 
 ### 2.1 Kotlin
 
-Kotlin 是现代 Android 开发的默认选择，与协程、Flow、Compose 以及当前 Jetpack 生态天然一致。
+Kotlin 是当前 Android 项目的默认语言，适合与协程、Flow、Compose 和 Jetpack 体系配合。
 
-### 2.2 Jetpack Compose
+### 2.2 Compose + Material 3
 
-Compose 很适合本项目这类：
+这套组合适合 ListenBi 当前的产品形态：
 
-1. 页面结构清晰的应用
-2. 状态驱动渲染
-3. 需要快速迭代播放页和列表页
-4. 后续可能做自适应布局的场景
+1. 页面数量有限但状态交互较多
+2. 播放页和列表页需要高频迭代
+3. 整体设计目标偏简洁和工具化
 
-### 2.3 Material 3
+### 2.3 Navigation Compose
 
-Material 3 足以支撑本项目“简洁、工具化”的界面方向，可以减少引入额外 UI 库的必要性，并保持整体风格统一。
+当前项目采用三栏底部导航加独立播放页的结构，Navigation Compose 足以覆盖现有导航复杂度，并保持页面跳转逻辑集中。
 
-### 2.4 Media3
+### 2.4 ViewModel + StateFlow
 
-Media3 是本项目的核心基础设施之一，因为 ListenBi 本质上是一个播放产品，而不只是一个内容浏览器。
+当前页面都以状态驱动渲染为主，使用 `ViewModel + StateFlow` 可以保证：
 
-它适合承载：
+1. 页面状态可预测
+2. 生命周期友好
+3. 与 Compose 生态天然匹配
 
-1. 音频播放
-2. 媒体会话
-3. 后台播放
-4. 未来系统级媒体控制接入
+### 2.5 Retrofit + OkHttp + Kotlinx Serialization
 
-### 2.5 Room 与 DataStore
+这组技术用于承载 Bilibili 远端访问能力，适合处理：
 
-建议职责划分：
+1. API 声明
+2. Cookie 注入
+3. WBI 签名
+4. DTO 解析
+5. 统一错误处理
 
-1. `Room`：存储听书条目、播放进度、书签、缓存等结构化数据
-2. `DataStore`：存储倍速、自动播放、最近使用配置等轻量偏好
+### 2.6 Room + DataStore
 
-### 2.6 Retrofit 与 OkHttp
+当前本地数据分工明确：
 
-这一组合适合对接外部接口，并处理以下问题：
+1. `Room` 负责听书条目、播放进度、书签
+2. `DataStore` 负责登录态轻量信息、后台播放开关、主题模式、收藏夹筛选
 
-1. Cookie 注入
-2. 登录态透传
-3. 签名逻辑
-4. 日志与重试策略
+### 2.7 Media3 + ExoPlayer + MediaSessionService
 
-### 2.7 Hilt
+ListenBi 本质上是一个音频播放工具，因此播放基础设施是核心依赖。
 
-Hilt 是更稳妥的依赖注入方案，因为项目很可能会逐步引入：
+当前这套组合负责：
 
-1. Repository
-2. DAO
-3. Service
-4. PlayerManager
-5. 网络拦截器
+1. 音频流播放
+2. 播放状态暴露
+3. 后台媒体会话
+4. 后续系统媒体控制扩展
 
-## 3. 早期不建议引入的方向
+### 2.8 Hilt
 
-为保持项目稳定，早期应避免：
+当前项目已经引入远端数据源、本地存储、播放器和服务对象，Hilt 能保持装配关系清晰，避免手写依赖管理继续膨胀。
 
-1. 过重的第三方 UI 套件
-2. 多套职责重复的网络或图片库
-3. 与 Compose 状态模型冲突的自定义状态管理框架
-4. 过早进行多模块拆分
+## 3. 当前仓库内的实际落地
 
-## 4. 当前仓库基线
+当前技术选型已经真实落地到以下能力：
 
-当前项目已经具备：
+1. Compose 页面和主题系统
+2. Hilt 依赖注入
+3. Room 本地数据库
+4. DataStore 偏好与配置
+5. Retrofit / OkHttp 远端接口层
+6. Media3 / ExoPlayer 播放链路
+7. Coil 封面加载
+8. ZXing 二维码生成
 
-1. Kotlin
-2. Compose
-3. Material 3
-4. Gradle Kotlin DSL 工程结构
-5. Navigation Compose
-6. Hilt
-7. Room
-8. DataStore
-9. Retrofit + OkHttp + Kotlinx Serialization
-10. Media3 + ExoPlayer
-11. Coil Compose
-12. ZXing Core
+## 4. 当前不优先引入的方向
 
-当前新增依赖的职责：
+为保持项目克制，当前不优先引入：
 
-1. `Retrofit + OkHttp`：访问 Bilibili API、注入 Cookie 与通用请求头
-2. `kotlinx.serialization`：解析 Bilibili DTO
-3. `Room`：保存听书条目、播放进度和书签
-4. `DataStore`：保存 Cookie、后台播放偏好和收藏夹筛选配置
-5. `Media3 + ExoPlayer`：播放真实 DASH 音频流
-6. `Coil`：展示收藏项与播放页封面
-7. `ZXing Core`：在设置页将 Bilibili 扫码登录 URL 生成为二维码位图
+1. 第三方大型 UI 套件
+2. 额外状态管理框架
+3. 职责重复的网络或图片库
+4. 提前多模块拆分
+5. 与当前需求不匹配的复杂离线方案
 
-## 5. 实际落地建议
+## 5. 依赖管理约定
 
-项目前期应保持克制：
-
-1. 在功能边界没有足够明确前，先维持单模块
-2. 只为当前里程碑引入必要依赖
-3. 从一开始就把播放架构边界设计清楚
-4. Bilibili 接口兼容逻辑集中在 `data.remote` 和播放源解析层
-5. 不为 UI 便利绕过 Repository、DataSource 或 PlayerController 边界
+1. 版本统一优先放在 `gradle/libs.versions.toml`
+2. 新增依赖前先确认是否与现有职责重叠
+3. 修改 Gradle 插件或依赖版本前，应预期需要重新刷新或下载依赖
+4. 与 Bilibili 接口兼容相关的改动优先控制在远端和播放边界内

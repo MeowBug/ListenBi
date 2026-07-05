@@ -14,38 +14,50 @@ import javax.inject.Singleton
 
 private val Context.playbackSettingsDataStore by preferencesDataStore(name = "playback_settings")
 
+interface PlaybackSettingsStore {
+    val backgroundPlaybackEnabled: Flow<Boolean>
+    val globalPlaybackSpeed: Flow<Float>
+    val bookPlaybackSpeeds: Flow<Map<String, Float>>
+
+    suspend fun setBackgroundPlaybackEnabled(enabled: Boolean)
+
+    suspend fun setGlobalPlaybackSpeed(speed: Float)
+
+    suspend fun setBookPlaybackSpeed(listenItemId: String, speed: Float)
+}
+
 @Singleton
 class PlaybackSettingsRepository @Inject constructor(
     @param:ApplicationContext private val context: Context
-) {
-    val backgroundPlaybackEnabled: Flow<Boolean> = context.playbackSettingsDataStore.data
+) : PlaybackSettingsStore {
+    override val backgroundPlaybackEnabled: Flow<Boolean> = context.playbackSettingsDataStore.data
         .map { preferences ->
             preferences[BACKGROUND_PLAYBACK_ENABLED] ?: PlaybackSettingsDefaults.BACKGROUND_PLAYBACK_ENABLED
         }
 
-    val globalPlaybackSpeed: Flow<Float> = context.playbackSettingsDataStore.data
+    override val globalPlaybackSpeed: Flow<Float> = context.playbackSettingsDataStore.data
         .map { preferences ->
             PlaybackSpeedPreferences.sanitizePlaybackSpeed(preferences[GLOBAL_PLAYBACK_SPEED] ?: 1f)
         }
 
-    val bookPlaybackSpeeds: Flow<Map<String, Float>> = context.playbackSettingsDataStore.data
+    override val bookPlaybackSpeeds: Flow<Map<String, Float>> = context.playbackSettingsDataStore.data
         .map { preferences ->
             PlaybackSpeedPreferences.decodeBookSpeeds(preferences[BOOK_PLAYBACK_SPEEDS].orEmpty())
         }
 
-    suspend fun setBackgroundPlaybackEnabled(enabled: Boolean) {
+    override suspend fun setBackgroundPlaybackEnabled(enabled: Boolean) {
         context.playbackSettingsDataStore.edit { preferences ->
             preferences[BACKGROUND_PLAYBACK_ENABLED] = enabled
         }
     }
 
-    suspend fun setGlobalPlaybackSpeed(speed: Float) {
+    override suspend fun setGlobalPlaybackSpeed(speed: Float) {
         context.playbackSettingsDataStore.edit { preferences ->
             preferences[GLOBAL_PLAYBACK_SPEED] = PlaybackSpeedPreferences.sanitizePlaybackSpeed(speed)
         }
     }
 
-    suspend fun setBookPlaybackSpeed(listenItemId: String, speed: Float) {
+    override suspend fun setBookPlaybackSpeed(listenItemId: String, speed: Float) {
         if (listenItemId.isBlank()) return
         context.playbackSettingsDataStore.edit { preferences ->
             val current = PlaybackSpeedPreferences.decodeBookSpeeds(preferences[BOOK_PLAYBACK_SPEEDS].orEmpty())

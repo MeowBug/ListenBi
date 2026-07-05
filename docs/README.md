@@ -1,30 +1,38 @@
 # ListenBi 文档目录
 
-该目录用于存放 ListenBi 项目的产品、技术与协作文档。
+本目录存放 ListenBi 当前正式维护的项目文档。文档内容应与仓库当前代码状态保持一致，不再保留一次性设计过程或 agent 过程产物。
 
-当前文档结构：
+## 文档列表
 
 1. [project-overview.md](/Users/huan/Project/ListenBi/docs/project-overview.md)
-   项目定位、目标用户与 MVP 范围。
+   项目定位、目标用户、产品边界和合规说明。
 2. [product-requirements.md](/Users/huan/Project/ListenBi/docs/product-requirements.md)
-   Android 听书应用的一期产品需求。
-3. [technical-selection.md](/Users/huan/Project/ListenBi/docs/technical-selection.md)
-   Android 技术栈与关键库选型建议。
-4. [architecture.md](/Users/huan/Project/ListenBi/docs/architecture.md)
-   应用架构、模块边界与核心数据流说明。
+   当前版本的核心功能、页面能力和交付优先级。
+3. [architecture.md](/Users/huan/Project/ListenBi/docs/architecture.md)
+   UI、数据、本地存储、远端接入和播放层边界。
+4. [technical-selection.md](/Users/huan/Project/ListenBi/docs/technical-selection.md)
+   当前技术栈与关键基础设施选型。
 5. [development-rules.md](/Users/huan/Project/ListenBi/docs/development-rules.md)
-   项目级开发规范与实现约束。
+   开发约束、数据安全规则与协作要求。
+6. [future-work.md](/Users/huan/Project/ListenBi/docs/future-work.md)
+   当前未完成但已确认需要继续推进的事项。
 
-当前实现状态：
+## 当前文档维护范围
 
-1. 已具备真实 Bilibili 收藏夹读取、扫码登录和音频流播放的一期能力。
-2. 播放进度、书签、听书库条目继续以本地 Room 数据为准。
-3. Cookie 通过设置页扫码登录获取并保存在本机 DataStore，禁止写入仓库或日志。
-4. 首页当前为单一书架，不再拆分“正在听、近期听、可继续”等多个区域，并支持输入 BV/av 号添加条目。
-5. 播放页当前为音频优先布局，支持目录、倍速、书签、前后跳转和多 P 切换。
-6. 设置页支持账号资料展示、收藏夹筛选、后台播放开关和 GitHub 项目入口。
-7. 过时的早期多 Agent 拆分和主控交接文档已删除，当前状态以本目录保留文档和代码为准。
+当前文档描述的 ListenBi 版本基线包括：
 
-维护规则：
+1. 三栏底部导航：`首页`、`收藏夹`、`我的`
+2. 播放页独立于底部导航，通过页面跳转进入
+3. 设置页扫码登录、账号资料、收藏夹筛选、主题切换、后台播放开关
+4. 收藏夹读取、收藏项导入、本地书架管理
+5. 真实音频流解析、Media3 播放、进度与书签本地保存
 
-1. 当产品范围、技术方向或协作约定变化时，更新对应文档。
+## 清理约定
+
+以下内容不再作为正式项目文档保留：
+
+1. 一次性设计讨论稿
+2. agent 过程文档
+3. 已过时且不再服务当前实现状态的临时说明
+
+如后续产品范围、架构边界或交互方式发生变化，应同步更新本目录中的正式文档。

@@ -63,6 +63,7 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     innerPadding: PaddingValues,
     onOpenPlayer: () -> Unit,
+    onShowSnackbar: suspend (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     LaunchedEffect(Unit) {
@@ -74,6 +75,12 @@ fun HomeScreen(
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress) {
             viewModel.collapseExpandedItem()
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.uiMessages.collect { message ->
+            onShowSnackbar(message)
         }
     }
 
@@ -111,16 +118,6 @@ fun HomeScreen(
                     },
                     modifier = Modifier.dismissExpandedOnClick { viewModel.collapseExpandedItem() }
                 )
-            }
-            state.addFeedbackMessage?.let { message ->
-                item {
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.dismissExpandedOnClick { viewModel.collapseExpandedItem() }
-                    )
-                }
             }
             if (state.shelfItems.isEmpty()) {
                 item {

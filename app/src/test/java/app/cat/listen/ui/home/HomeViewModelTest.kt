@@ -12,12 +12,15 @@ import app.cat.listen.player.PlayerUiState
 import app.cat.listen.player.PlaybackSourceResolver
 import app.cat.listen.player.RecentListeningStore
 import app.cat.listen.player.ResolvedPlaybackSource
+import app.cat.listen.testing.MainDispatcherRule
 import app.cat.listen.data.model.ListenItem
 import app.cat.listen.data.remote.BilibiliPageDto
 import app.cat.listen.data.remote.BilibiliPlayUrlDto
 import app.cat.listen.data.remote.BilibiliRemoteDataSource
 import app.cat.listen.data.remote.BilibiliVideoDetailDto
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,9 +28,13 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class HomeViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
 
     @Test
     fun collapseExpandedItem_clearsExpandedItem() = runTest {
@@ -68,6 +75,23 @@ class HomeViewModelTest {
         assertEquals(initialPlayCallCount, playerController.playCallCount)
         assertTrue(playerController.state.value.isPlaying)
         assertEquals(12_000L, playerController.state.value.positionMs)
+    }
+
+    @Test
+    fun addVideoFromInput_emitsSnackbarMessageAndDoesNotPersistInlineFeedback() = runTest {
+        val viewModel = createViewModel()
+        val messageDeferred = backgroundScope.async {
+            viewModel.uiMessages.first()
+        }
+
+        viewModel.showAddDialog()
+        viewModel.onVideoInputChanged("BV1xx411c7mD")
+        viewModel.addVideoFromInput()
+        testScheduler.advanceUntilIdle()
+
+        assertTrue(!viewModel.state.value.isAddDialogVisible)
+        assertNull(viewModel.state.value.addErrorMessage)
+        assertEquals("已添加：测试视频", messageDeferred.await())
     }
 
     private fun createViewModel(

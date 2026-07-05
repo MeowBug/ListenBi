@@ -7,7 +7,7 @@ import app.cat.listen.data.model.FavoriteCollection
 import app.cat.listen.data.preferences.AppThemeMode
 import app.cat.listen.data.preferences.FavoriteFilterPreferencesRepository
 import app.cat.listen.data.preferences.PlaybackSettingsDefaults
-import app.cat.listen.data.preferences.PlaybackSettingsRepository
+import app.cat.listen.data.preferences.PlaybackSettingsStore
 import app.cat.listen.data.preferences.ThemePreferencesRepository
 import app.cat.listen.data.remote.BilibiliLoginRequiredException
 import app.cat.listen.data.remote.BilibiliQrLoginRepository
@@ -49,7 +49,7 @@ data class SettingsUiState(
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
-    private val playbackSettingsRepository: PlaybackSettingsRepository,
+    private val playbackSettingsRepository: PlaybackSettingsStore,
     private val remoteDataSource: RetrofitBilibiliRemoteDataSource,
     private val qrLoginRepository: BilibiliQrLoginRepository,
     private val qrCodeImageStore: QrCodeImageStore,

@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -37,11 +38,14 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -64,8 +68,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.cat.listen.data.model.PlaybackBookmark
 import app.cat.listen.player.PlayerUiState
 import coil.compose.AsyncImage
+
+private enum class PlayerSheet {
+    Segments,
+    Speed,
+    Bookmarks
+}
 
 @Composable
 fun PlayerScreen(
@@ -80,6 +91,7 @@ fun PlayerScreen(
     BackHandler(onBack = onBack)
     val state by viewModel.state.collectAsState()
     var showMoreSettings by remember { mutableStateOf(false) }
+    var activeSheet by remember { mutableStateOf<PlayerSheet?>(null) }
 
     Box(
         modifier = modifier
@@ -107,40 +119,68 @@ fun PlayerScreen(
                         onSkipBackward = viewModel::skipBackward,
                         onTogglePlayback = viewModel::togglePlayback,
                         onSkipForward = viewModel::skipForward,
-                        onSelectPlaybackSpeed = viewModel::setPlaybackSpeed,
                         speedAppliesOnlyToCurrentBook = state.speedAppliesOnlyToCurrentBook,
-                        onSpeedAppliesOnlyToCurrentBookChanged = viewModel::setSpeedAppliesOnlyToCurrentBook,
-                        onAddBookmark = viewModel::addBookmark,
                         segmentCount = state.segmentCount,
-                        onPlaySegment = viewModel::playSegment,
+                        onPlayPreviousSegment = {
+                            state.playerState.nowPlaying?.segmentIndex
+                                ?.minus(1)
+                                ?.let(viewModel::playSegment)
+                        },
+                        onPlayNextSegment = {
+                            state.playerState.nowPlaying?.segmentIndex
+                                ?.plus(1)
+                                ?.let(viewModel::playSegment)
+                        },
+                        onOpenSegments = { activeSheet = PlayerSheet.Segments },
+                        onOpenSpeed = { activeSheet = PlayerSheet.Speed },
+                        onOpenBookmarks = { activeSheet = PlayerSheet.Bookmarks },
                         onOpenMore = { showMoreSettings = true }
                     )
                 } ?: EmptyPlayerCard()
             }
-            if (state.bookmarks.isNotEmpty()) {
-                item {
-                    Text(
-                        text = "书签",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                items(state.bookmarks, key = { it.id }) { bookmark ->
-                    BookmarkCard(
-                        bookmark = bookmark,
-                        editing = state.editingBookmarkId == bookmark.id,
-                        editingNote = state.editingBookmarkNote,
-                        onClick = { viewModel.jumpToBookmark(bookmark) },
-                        onStartRename = { viewModel.startRenameBookmark(bookmark) },
-                        onEditingNoteChanged = viewModel::updateEditingBookmarkNote,
-                        onConfirmRename = viewModel::confirmRenameBookmark,
-                        onCancelRename = viewModel::cancelRenameBookmark,
-                        onDelete = { viewModel.deleteBookmark(bookmark.id) }
-                    )
-                }
-            }
         }
+    }
+
+    when (activeSheet) {
+        PlayerSheet.Segments -> {
+            SegmentPickerSheet(
+                segmentCount = state.segmentCount,
+                currentSegmentIndex = state.playerState.nowPlaying?.segmentIndex ?: 0,
+                onSelectSegment = { index ->
+                    activeSheet = null
+                    viewModel.playSegment(index)
+                },
+                onDismiss = { activeSheet = null }
+            )
+        }
+        PlayerSheet.Speed -> {
+            PlaybackSpeedSheet(
+                currentSpeed = state.playerState.playbackSpeed,
+                appliesOnlyToCurrentBook = state.speedAppliesOnlyToCurrentBook,
+                onSpeedChanged = viewModel::setPlaybackSpeed,
+                onAppliesOnlyToCurrentBookChanged = viewModel::setSpeedAppliesOnlyToCurrentBook,
+                onDismiss = { activeSheet = null }
+            )
+        }
+        PlayerSheet.Bookmarks -> {
+            BookmarkManagementSheet(
+                bookmarks = state.bookmarks,
+                editingBookmarkId = state.editingBookmarkId,
+                editingBookmarkNote = state.editingBookmarkNote,
+                onAddBookmark = viewModel::addBookmark,
+                onOpenBookmark = { bookmark ->
+                    activeSheet = null
+                    viewModel.jumpToBookmark(bookmark)
+                },
+                onStartRename = viewModel::startRenameBookmark,
+                onEditingNoteChanged = viewModel::updateEditingBookmarkNote,
+                onConfirmRename = viewModel::confirmRenameBookmark,
+                onCancelRename = viewModel::cancelRenameBookmark,
+                onDelete = { bookmarkId -> viewModel.deleteBookmark(bookmarkId) },
+                onDismiss = { activeSheet = null }
+            )
+        }
+        null -> Unit
     }
 
     if (showMoreSettings) {
@@ -193,18 +233,17 @@ private fun PlayerPanel(
     onSkipBackward: () -> Unit,
     onTogglePlayback: () -> Unit,
     onSkipForward: () -> Unit,
-    onSelectPlaybackSpeed: (Float) -> Unit,
     speedAppliesOnlyToCurrentBook: Boolean,
-    onSpeedAppliesOnlyToCurrentBookChanged: (Boolean) -> Unit,
-    onAddBookmark: () -> Unit,
     segmentCount: Int,
-    onPlaySegment: (Int) -> Unit,
+    onPlayPreviousSegment: () -> Unit,
+    onPlayNextSegment: () -> Unit,
+    onOpenSegments: () -> Unit,
+    onOpenSpeed: () -> Unit,
+    onOpenBookmarks: () -> Unit,
     onOpenMore: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val nowPlaying = playerState.nowPlaying ?: return
-    var showSegmentPicker by remember { mutableStateOf(false) }
-    var showSpeedPicker by remember { mutableStateOf(false) }
     val progress = if (nowPlaying.durationMs > 0L) {
         (playerState.positionMs.toFloat() / nowPlaying.durationMs.toFloat()).coerceIn(0f, 1f)
     } else {
@@ -241,40 +280,25 @@ private fun PlayerPanel(
             canPlayPreviousSegment = canPlayPreviousSegment,
             canPlayNextSegment = canPlayNextSegment,
             onSkipBackward = onSkipBackward,
-            onPlayPreviousSegment = { onPlaySegment(nowPlaying.segmentIndex - 1) },
+            onPlayPreviousSegment = onPlayPreviousSegment,
             onTogglePlayback = onTogglePlayback,
-            onPlayNextSegment = { onPlaySegment(nowPlaying.segmentIndex + 1) },
+            onPlayNextSegment = onPlayNextSegment,
             onSkipForward = onSkipForward
         )
         SecondaryControls(
             speedLabel = formatSpeed(playerState.playbackSpeed),
-            onOpenSegments = { showSegmentPicker = true },
-            onOpenSpeed = { showSpeedPicker = true },
-            onAddBookmark = onAddBookmark,
+            onOpenSegments = onOpenSegments,
+            onOpenSpeed = onOpenSpeed,
+            onOpenBookmarks = onOpenBookmarks,
             onOpenMore = onOpenMore
         )
-    }
-
-    if (showSegmentPicker) {
-        SegmentPickerDialog(
-            segmentCount = segmentCount,
-            currentSegmentIndex = nowPlaying.segmentIndex,
-            onSelectSegment = { index ->
-                showSegmentPicker = false
-                onPlaySegment(index)
-            },
-            onDismiss = { showSegmentPicker = false }
-        )
-    }
-
-    if (showSpeedPicker) {
-        PlaybackSpeedDialog(
-            currentSpeed = playerState.playbackSpeed,
-            appliesOnlyToCurrentBook = speedAppliesOnlyToCurrentBook,
-            onSpeedChanged = onSelectPlaybackSpeed,
-            onAppliesOnlyToCurrentBookChanged = onSpeedAppliesOnlyToCurrentBookChanged,
-            onDismiss = { showSpeedPicker = false }
-        )
+        if (speedAppliesOnlyToCurrentBook) {
+            Text(
+                text = "当前倍速仅对本书生效",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -453,7 +477,7 @@ private fun SecondaryControls(
     speedLabel: String,
     onOpenSegments: () -> Unit,
     onOpenSpeed: () -> Unit,
-    onAddBookmark: () -> Unit,
+    onOpenBookmarks: () -> Unit,
     onOpenMore: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -474,8 +498,8 @@ private fun SecondaryControls(
         )
         SecondaryControlButton(
             icon = Icons.Filled.BookmarkAdd,
-            label = "加书签",
-            onClick = onAddBookmark
+            label = "书签",
+            onClick = onOpenBookmarks
         )
         SecondaryControlButton(
             icon = Icons.Filled.MoreVert,
@@ -513,76 +537,88 @@ private fun SecondaryControlButton(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PlaybackSpeedDialog(
+private fun PlaybackSpeedSheet(
     currentSpeed: Float,
     appliesOnlyToCurrentBook: Boolean,
     onSpeedChanged: (Float) -> Unit,
     onAppliesOnlyToCurrentBookChanged: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = "播放速度") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(
-                    text = formatSpeed(currentSpeed),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
-                )
-                Slider(
-                    value = currentSpeed.coerceIn(MIN_PLAYBACK_SPEED, MAX_PLAYBACK_SPEED),
-                    onValueChange = { speed ->
-                        onSpeedChanged(roundPlaybackSpeed(speed))
-                    },
-                    valueRange = MIN_PLAYBACK_SPEED..MAX_PLAYBACK_SPEED,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                PlaybackSpeedMarkers()
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
-                            text = "仅用于本书",
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        Text(
-                            text = if (appliesOnlyToCurrentBook) "只保存到当前听书条目" else "保存为全局播放速度",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = appliesOnlyToCurrentBook,
-                        onCheckedChange = onAppliesOnlyToCurrentBookChanged
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = "播放速度",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = formatSpeed(currentSpeed),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold
+            )
+            Slider(
+                value = currentSpeed.coerceIn(MIN_PLAYBACK_SPEED, MAX_PLAYBACK_SPEED),
+                onValueChange = { speed ->
+                    onSpeedChanged(roundPlaybackSpeed(speed))
+                },
+                valueRange = MIN_PLAYBACK_SPEED..MAX_PLAYBACK_SPEED,
+                modifier = Modifier.fillMaxWidth()
+            )
+            PlaybackSpeedMarkers()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = "仅用于本书",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        text = if (appliesOnlyToCurrentBook) "只保存到当前听书条目" else "保存为全局播放速度",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                Switch(
+                    checked = appliesOnlyToCurrentBook,
+                    onCheckedChange = onAppliesOnlyToCurrentBookChanged
+                )
             }
-        },
-        confirmButton = {
-            Button(onClick = onDismiss) {
-                Text(text = "关闭")
-            }
+            Spacer(modifier = Modifier.height(12.dp))
         }
-    )
+    }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SegmentPickerDialog(
+private fun SegmentPickerSheet(
     segmentCount: Int,
     currentSegmentIndex: Int,
     onSelectSegment: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = "选择分 P") },
-        text = {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "选择分 P",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -619,13 +655,78 @@ private fun SegmentPickerDialog(
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(onClick = onDismiss) {
-                Text(text = "关闭")
-            }
+            Spacer(modifier = Modifier.height(12.dp))
         }
-    )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BookmarkManagementSheet(
+    bookmarks: List<PlaybackBookmark>,
+    editingBookmarkId: String?,
+    editingBookmarkNote: String,
+    onAddBookmark: () -> Unit,
+    onOpenBookmark: (PlaybackBookmark) -> Unit,
+    onStartRename: (PlaybackBookmark) -> Unit,
+    onEditingNoteChanged: (String) -> Unit,
+    onConfirmRename: () -> Unit,
+    onCancelRename: () -> Unit,
+    onDelete: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "书签",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onAddBookmark) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = "新增当前书签"
+                    )
+                }
+            }
+            if (bookmarks.isEmpty()) {
+                Text(
+                    text = "还没有书签，点击右上角图标把当前进度存起来。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(bookmarks, key = { it.id }) { bookmark ->
+                        BookmarkCard(
+                            bookmark = bookmark,
+                            editing = editingBookmarkId == bookmark.id,
+                            editingNote = editingBookmarkNote,
+                            onClick = { onOpenBookmark(bookmark) },
+                            onStartRename = { onStartRename(bookmark) },
+                            onEditingNoteChanged = onEditingNoteChanged,
+                            onConfirmRename = onConfirmRename,
+                            onCancelRename = onCancelRename,
+                            onDelete = { onDelete(bookmark.id) }
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
 }
 
 @Composable
@@ -710,7 +811,7 @@ private fun CoverPlaceholder(
 
 @Composable
 private fun BookmarkCard(
-    bookmark: app.cat.listen.data.model.PlaybackBookmark,
+    bookmark: PlaybackBookmark,
     editing: Boolean,
     editingNote: String,
     onClick: () -> Unit,
@@ -765,6 +866,7 @@ private fun BookmarkCard(
                 }
             }
             if (editing) {
+                HorizontalDivider()
                 OutlinedTextField(
                     value = editingNote,
                     onValueChange = onEditingNoteChanged,
@@ -839,8 +941,6 @@ private fun formatSpeed(speed: Float): String {
     }
 }
 
-private fun Float.isSameSpeed(other: Float): Boolean = kotlin.math.abs(this - other) < SPEED_EPSILON
-
 private fun roundPlaybackSpeed(speed: Float): Float {
     return (kotlin.math.floor(speed.coerceIn(MIN_PLAYBACK_SPEED, MAX_PLAYBACK_SPEED).toDouble() * 10.0 + 0.5) / 10.0).toFloat()
 }
@@ -858,7 +958,7 @@ private fun PlaybackSpeedMarkers() {
                     modifier = Modifier
                         .size(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant)
+                        .background(MaterialTheme.colorScheme.outlineVariant)
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
@@ -871,7 +971,6 @@ private fun PlaybackSpeedMarkers() {
     }
 }
 
-private const val SPEED_EPSILON = 0.001f
 private const val MIN_PLAYBACK_SPEED = 0.5f
 private const val MAX_PLAYBACK_SPEED = 3f
-private val PLAYBACK_SPEED_MARKERS = listOf(0.5f, 1f, 1.5f, 2f, 2.5f, 3f)
+private val PLAYBACK_SPEED_MARKERS = listOf(0.5f, 1f, 1.5f, 2f, 3f)

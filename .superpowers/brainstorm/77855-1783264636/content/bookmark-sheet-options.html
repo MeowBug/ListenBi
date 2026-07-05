@@ -1,0 +1,78 @@
+<h2>书签 BottomSheet 交互方向</h2>
+<p class="subtitle">目标是把“新增、跳转、改名、删除”收进同一个底部面板，同时保持播放器主界面简洁。</p>
+
+<div class="cards">
+  <div class="card" data-choice="sheet-list-first" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mockup">
+        <div class="mockup-header">方案 A · 列表优先</div>
+        <div class="mockup-body">
+          <div style="padding: 16px; display: grid; gap: 12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong>书签</strong>
+              <button class="mock-button">新增当前书签</button>
+            </div>
+            <div class="placeholder" style="padding: 12px; text-align:left;">
+              书签 1 · 第 2 段 · 03:24
+              <div style="margin-top:6px; color:#666;">点整行跳转，右侧有改名/删除</div>
+            </div>
+            <div class="placeholder" style="padding: 12px; text-align:left;">
+              书签 2 · 第 4 段 · 18:02
+              <div style="margin-top:6px; color:#666;">长列表时上下滚动管理</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>方案 A：列表优先</h3>
+      <p>点击“书签”直接打开管理列表，顶部提供“新增当前书签”，下面按列表管理已有书签。</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="sheet-create-first" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mockup">
+        <div class="mockup-header">方案 B · 新增优先</div>
+        <div class="mockup-body">
+          <div style="padding: 16px; display: grid; gap: 12px;">
+            <strong>新建书签</strong>
+            <input class="mock-input" value="书签 3">
+            <div style="display:flex; gap:8px;">
+              <button class="mock-button">保存到当前进度</button>
+              <button class="mock-button">查看全部书签</button>
+            </div>
+            <div class="placeholder" style="padding: 12px;">
+              已有书签折叠在下半区，需再展开或二次进入
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>方案 B：新增优先</h3>
+      <p>点击“书签”先进入新建动作，默认聚焦当前进度的保存，再提供入口查看和管理已有书签。</p>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="pros-cons">
+    <div class="pros">
+      <h4>我推荐方案 A</h4>
+      <ul>
+        <li>和“目录”“倍速”一样，都是打开一个可浏览、可选择的面板。</li>
+        <li>新增、跳转、改名、删除都在一个上下文里完成，不会来回切层。</li>
+        <li>更适合已有多个书签时的高频管理。</li>
+      </ul>
+    </div>
+    <div class="cons">
+      <h4>方案 B 的代价</h4>
+      <ul>
+        <li>对第一次添加更直接，但会弱化已有书签管理。</li>
+        <li>容易变成“新增 sheet + 管理 sheet”两层流转。</li>
+        <li>和你当前希望的“逻辑类似原逻辑但收进组件里”不完全一致。</li>
+      </ul>
+    </div>
+  </div>
+</div>

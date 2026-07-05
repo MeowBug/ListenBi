@@ -11,9 +11,12 @@ import app.cat.listen.player.PlayerController
 import app.cat.listen.player.PlayerUiState
 import app.cat.listen.player.RecentListeningStore
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -32,7 +35,6 @@ data class HomeUiState(
     val isAddDialogVisible: Boolean = false,
     val videoInput: String = "",
     val addErrorMessage: String? = null,
-    val addFeedbackMessage: String? = null,
     val isAddingVideo: Boolean = false
 )
 
@@ -47,8 +49,10 @@ class HomeViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val mutableState = MutableStateFlow(loadState(expandedItemId = null, previous = null))
+    private val uiMessageChannel = Channel<String>(capacity = Channel.BUFFERED)
 
     val state: StateFlow<HomeUiState> = mutableState.asStateFlow()
+    val uiMessages: Flow<String> = uiMessageChannel.receiveAsFlow()
 
     fun playOrPause(listenItem: ListenItem) {
         val playerState = playerController.state.value
@@ -102,8 +106,7 @@ class HomeViewModel @Inject constructor(
         mutableState.value = mutableState.value.copy(
             isAddDialogVisible = true,
             videoInput = "",
-            addErrorMessage = null,
-            addFeedbackMessage = null
+            addErrorMessage = null
         )
     }
 
@@ -130,8 +133,7 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(
                 isAddingVideo = true,
-                addErrorMessage = null,
-                addFeedbackMessage = null
+                addErrorMessage = null
             )
             runCatching {
                 val detail = when (parsed) {
@@ -154,8 +156,10 @@ class HomeViewModel @Inject constructor(
                 mutableState.value = refreshed.copy(
                     isAddDialogVisible = false,
                     videoInput = "",
-                    isAddingVideo = false,
-                    addFeedbackMessage = if (wasExisting) {
+                    isAddingVideo = false
+                )
+                uiMessageChannel.send(
+                    if (wasExisting) {
                         "已在书架中：${created.title}"
                     } else {
                         "已添加：${created.title}"
@@ -196,7 +200,6 @@ class HomeViewModel @Inject constructor(
             isAddDialogVisible = previous?.isAddDialogVisible ?: false,
             videoInput = previous?.videoInput.orEmpty(),
             addErrorMessage = previous?.addErrorMessage,
-            addFeedbackMessage = previous?.addFeedbackMessage,
             isAddingVideo = previous?.isAddingVideo ?: false
         )
     }

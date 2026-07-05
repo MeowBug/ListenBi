@@ -8,6 +8,7 @@ import app.cat.listen.data.local.ListenBiDatabase
 import app.cat.listen.data.local.LocalBookmarkRepository
 import app.cat.listen.data.local.LocalPlaybackProgressRepository
 import app.cat.listen.data.local.PlaybackLocalStore
+import app.cat.listen.data.preferences.PlaybackSettingsStore
 import app.cat.listen.data.local.RoomLibraryRepository
 import app.cat.listen.data.local.RoomPlaybackLocalStore
 import app.cat.listen.data.remote.BilibiliApiService
@@ -66,6 +67,12 @@ abstract class AppBindsModule {
     @Binds
     @Singleton
     abstract fun bindBookmarkRepository(repository: LocalBookmarkRepository): BookmarkRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindPlaybackSettingsStore(
+        repository: app.cat.listen.data.preferences.PlaybackSettingsRepository
+    ): PlaybackSettingsStore
 
     @Binds
     @Singleton
