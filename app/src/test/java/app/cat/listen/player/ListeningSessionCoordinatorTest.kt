@@ -5,22 +5,31 @@ import app.cat.listen.data.model.ListenSourceType
 import app.cat.listen.data.model.NowPlayingItem
 import app.cat.listen.data.model.PlaybackProgress
 import app.cat.listen.data.repository.PlaybackProgressRepository
+import app.cat.listen.testing.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ListeningSessionCoordinatorTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule(UnconfinedTestDispatcher())
 
     @Test
     fun autoPersist_savesEverySecondWhilePlaying_andStopsAfterPause() = runTest {
@@ -130,28 +139,34 @@ class ListeningSessionCoordinatorTest {
             playerController = playerController,
             playbackSourceResolver = FakePlaybackSourceResolver(),
             playbackProgressRepository = progressRepository,
-            recentListeningStore = RecentListeningStore()
+            recentListeningStore = RecentListeningStore(),
+            coroutineScope = this,
+            playerDispatcher = Dispatchers.Unconfined
         )
-        playerController.setState(
-            PlayerUiState(
-                nowPlaying = NowPlayingItem(
-                    listenItemId = "listen-1",
-                    title = "正在播放",
-                    subtitle = "UP",
-                    coverUrl = "",
-                    segmentIndex = 0,
-                    durationMs = 100_000L
-                ),
-                isPlaying = true,
-                positionMs = 45_000L
+        try {
+            playerController.setState(
+                PlayerUiState(
+                    nowPlaying = NowPlayingItem(
+                        listenItemId = "listen-1",
+                        title = "正在播放",
+                        subtitle = "UP",
+                        coverUrl = "",
+                        segmentIndex = 0,
+                        durationMs = 100_000L
+                    ),
+                    isPlaying = true,
+                    positionMs = 45_000L
+                )
             )
-        )
 
-        coordinator.play(listenItem())
+            coordinator.play(listenItem())
 
-        assertEquals(0, playerController.playCallCount)
-        assertEquals(45_000L, playerController.state.value.positionMs)
-        assertTrue(playerController.state.value.isPlaying)
+            assertEquals(0, playerController.playCallCount)
+            assertEquals(45_000L, playerController.state.value.positionMs)
+            assertTrue(playerController.state.value.isPlaying)
+        } finally {
+            coordinator.close()
+        }
     }
 
     @Test
@@ -243,6 +258,74 @@ class ListeningSessionCoordinatorTest {
         }
     }
 
+    @Test
+    fun playbackEnded_runsNextSegmentOnPlayerDispatcher() = runTest {
+        val playerDispatcher = newSingleThreadContext("player-thread")
+        val playerController = CapturingPlayerController(expectedPlayThread = "player-thread")
+        val coordinator = ListeningSessionCoordinator(
+            playerController = playerController,
+            playbackSourceResolver = FakePlaybackSourceResolver(),
+            playbackProgressRepository = FakePlaybackProgressRepository(null),
+            recentListeningStore = RecentListeningStore(),
+            coroutineScope = this,
+            playerDispatcher = playerDispatcher
+        )
+
+        try {
+            coordinator.playSegment(listenItem(segmentCount = 2), segmentIndex = 0)
+            playerController.emitPlaybackEnded()
+            runCurrent()
+            withContext(playerDispatcher) { }
+            runCurrent()
+
+            assertEquals(1, playerController.lastNowPlayingItem?.segmentIndex)
+            assertTrue(playerController.lastPlayThread?.startsWith("player-thread") == true)
+        } finally {
+            coordinator.close()
+            playerDispatcher.close()
+        }
+    }
+
+    @Test
+    fun play_readsProgressForSelectedBookAfterSwitchingFromAnotherBook() = runTest {
+        val firstItem = listenItem()
+        val secondItem = firstItem.copy(id = "listen-2", title = "另一本书")
+        val progressRepository = FakePlaybackProgressRepository(
+            progressByItemId = mapOf(
+                secondItem.id to PlaybackProgress(
+                    listenItemId = secondItem.id,
+                    segmentIndex = 1,
+                    positionMs = 7_000L,
+                    updatedAtEpochMs = 1L
+                )
+            )
+        )
+        val playerController = CapturingPlayerController()
+        val coordinator = ListeningSessionCoordinator(
+            playerController = playerController,
+            playbackSourceResolver = FakePlaybackSourceResolver(),
+            playbackProgressRepository = progressRepository,
+            recentListeningStore = RecentListeningStore(),
+            coroutineScope = this,
+            playerDispatcher = Dispatchers.Unconfined
+        )
+
+        try {
+            playerController.setState(playerState(positionMs = 50_000L, isPlaying = true))
+            coordinator.play(firstItem)
+            coordinator.play(secondItem)
+
+            assertEquals(secondItem.id, playerController.lastNowPlayingItem?.listenItemId)
+            assertEquals(1, playerController.lastNowPlayingItem?.segmentIndex)
+            assertEquals(7_000L, playerController.lastStartPositionMs)
+            assertTrue(progressRepository.savedProgresses.any {
+                it.listenItemId == firstItem.id && it.positionMs == 50_000L
+            })
+        } finally {
+            coordinator.close()
+        }
+    }
+
     private fun listenItem(segmentCount: Int = 1): ListenItem {
         return ListenItem(
             id = "listen-1",
@@ -284,12 +367,15 @@ class ListeningSessionCoordinatorTest {
         assertEquals(positionsMs.toList(), repository.savedProgresses.map { it.positionMs })
     }
 
-    private class CapturingPlayerController : PlayerController {
+    private class CapturingPlayerController(
+        private val expectedPlayThread: String? = null
+    ) : PlayerController {
         private val mutableState = MutableStateFlow(PlayerUiState())
         private val mutableEvents = Channel<PlayerEvent>(Channel.UNLIMITED)
         var lastStartPositionMs: Long = -1L
         var lastNowPlayingItem: NowPlayingItem? = null
         var playCallCount: Int = 0
+        var lastPlayThread: String? = null
 
         override val state: StateFlow<PlayerUiState> = mutableState
         override val events: Flow<PlayerEvent> = mutableEvents.receiveAsFlow()
@@ -303,7 +389,11 @@ class ListeningSessionCoordinatorTest {
             startPositionMs: Long,
             source: ResolvedPlaybackSource?
         ) {
+            if (expectedPlayThread != null) {
+                assertTrue(Thread.currentThread().name.startsWith(expectedPlayThread))
+            }
             playCallCount += 1
+            lastPlayThread = Thread.currentThread().name
             lastStartPositionMs = startPositionMs
             lastNowPlayingItem = nowPlayingItem
             mutableState.value = mutableState.value.copy(
@@ -350,11 +440,13 @@ class ListeningSessionCoordinatorTest {
     }
 
     private class FakePlaybackProgressRepository(
-        private var progress: PlaybackProgress?
+        private var progress: PlaybackProgress? = null,
+        private val progressByItemId: Map<String, PlaybackProgress> = emptyMap()
     ) : PlaybackProgressRepository {
         val savedProgresses = mutableListOf<PlaybackProgress>()
 
-        override fun getPlaybackProgress(listenItemId: String): PlaybackProgress? = progress
+        override fun getPlaybackProgress(listenItemId: String): PlaybackProgress? =
+            progressByItemId[listenItemId] ?: progress?.takeIf { it.listenItemId == listenItemId }
 
         override fun savePlaybackProgress(progress: PlaybackProgress) {
             this.progress = progress

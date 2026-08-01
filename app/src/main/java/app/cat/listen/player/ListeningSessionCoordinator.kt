@@ -5,24 +5,30 @@ import app.cat.listen.data.model.NowPlayingItem
 import app.cat.listen.data.model.PlaybackProgress
 import app.cat.listen.data.repository.PlaybackProgressRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 class ListeningSessionCoordinator(
     private val playerController: PlayerController,
     private val playbackSourceResolver: PlaybackSourceResolver,
     private val playbackProgressRepository: PlaybackProgressRepository,
     private val recentListeningStore: RecentListeningStore,
-    private val coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+    private val playerDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate
 ) {
     private var currentListenItem: ListenItem? = null
     private val eventsJob: Job
     private val stateJob: Job
     private var lastPersistedSnapshot: ProgressSnapshot? = null
+    private val sessionMutex = Mutex()
 
     init {
         eventsJob = coroutineScope.launch {
@@ -56,44 +62,43 @@ class ListeningSessionCoordinator(
     }
 
     suspend fun play(listenItem: ListenItem) {
-        currentListenItem = listenItem
-        val currentPlayerState = playerController.state.value
-        val currentNowPlaying = currentPlayerState.nowPlaying
-        if (currentNowPlaying?.listenItemId == listenItem.id) {
-            if (!currentPlayerState.isPlaying) {
-                playerController.resume()
-                persistCurrentProgress()
+        sessionMutex.withLock {
+            val currentPlayerState = playerController.state.value
+            val currentNowPlaying = currentPlayerState.nowPlaying
+            currentListenItem = listenItem
+            if (currentNowPlaying?.listenItemId == listenItem.id) {
+                if (!currentPlayerState.isPlaying) {
+                    withContext(playerDispatcher) {
+                        playerController.resume()
+                    }
+                    persistCurrentProgress()
+                }
+                return@withLock
             }
-            return
-        }
-        val liveProgress = if (currentNowPlaying?.listenItemId == listenItem.id) {
-            PlaybackProgress(
-                listenItemId = listenItem.id,
-                segmentIndex = currentNowPlaying.segmentIndex,
-                positionMs = currentPlayerState.positionMs,
-                updatedAtEpochMs = System.currentTimeMillis()
+            if (currentNowPlaying != null) {
+                currentPlaybackProgress()?.let(::saveProgress)
+            }
+
+            val progress = playbackProgressRepository.getPlaybackProgress(listenItem.id)
+            val source = playbackSourceResolver.resolve(
+                item = listenItem,
+                segmentIndex = progress?.segmentIndex ?: 0
             )
-        } else {
-            null
+            withContext(playerDispatcher) {
+                playerController.play(
+                    nowPlayingItem = NowPlayingItem(
+                        listenItemId = listenItem.id,
+                        title = listenItem.title,
+                        subtitle = listenItem.authorName,
+                        coverUrl = listenItem.coverUrl,
+                        segmentIndex = source.segmentIndex,
+                        durationMs = source.durationMs.takeIf { it > 0L } ?: listenItem.totalDurationMs
+                    ),
+                    startPositionMs = progress?.positionMs ?: 0L,
+                    source = source
+                )
+            }
         }
-        val progress = liveProgress ?: playbackProgressRepository.getPlaybackProgress(listenItem.id)
-        val source = playbackSourceResolver.resolve(
-            item = listenItem,
-            segmentIndex = progress?.segmentIndex ?: 0
-        )
-        playerController.play(
-            nowPlayingItem = NowPlayingItem(
-                listenItemId = listenItem.id,
-                title = listenItem.title,
-                subtitle = listenItem.authorName,
-                coverUrl = listenItem.coverUrl,
-                segmentIndex = source.segmentIndex,
-                durationMs = source.durationMs.takeIf { it > 0L } ?: listenItem.totalDurationMs
-            ),
-            startPositionMs = progress?.positionMs ?: 0L,
-            source = source
-        )
-        liveProgress?.let(::saveProgress)
     }
 
     fun persistCurrentProgress() {
@@ -101,31 +106,35 @@ class ListeningSessionCoordinator(
     }
 
     suspend fun playSegment(listenItem: ListenItem, segmentIndex: Int, startPositionMs: Long = 0L) {
-        currentListenItem = listenItem
-        val source = playbackSourceResolver.resolve(
-            item = listenItem,
-            segmentIndex = segmentIndex
-        )
-        playerController.play(
-            nowPlayingItem = NowPlayingItem(
-                listenItemId = listenItem.id,
-                title = listenItem.title,
-                subtitle = listenItem.authorName,
-                coverUrl = listenItem.coverUrl,
-                segmentIndex = source.segmentIndex,
-                durationMs = source.durationMs.takeIf { it > 0L } ?: listenItem.totalDurationMs
-            ),
-            startPositionMs = startPositionMs.coerceAtLeast(0L),
-            source = source
-        )
-        saveProgress(
-            PlaybackProgress(
-                listenItemId = listenItem.id,
-                segmentIndex = source.segmentIndex,
-                positionMs = startPositionMs.coerceAtLeast(0L),
-                updatedAtEpochMs = System.currentTimeMillis()
+        sessionMutex.withLock {
+            currentListenItem = listenItem
+            val source = playbackSourceResolver.resolve(
+                item = listenItem,
+                segmentIndex = segmentIndex
             )
-        )
+            withContext(playerDispatcher) {
+                playerController.play(
+                    nowPlayingItem = NowPlayingItem(
+                        listenItemId = listenItem.id,
+                        title = listenItem.title,
+                        subtitle = listenItem.authorName,
+                        coverUrl = listenItem.coverUrl,
+                        segmentIndex = source.segmentIndex,
+                        durationMs = source.durationMs.takeIf { it > 0L } ?: listenItem.totalDurationMs
+                    ),
+                    startPositionMs = startPositionMs.coerceAtLeast(0L),
+                    source = source
+                )
+            }
+            saveProgress(
+                PlaybackProgress(
+                    listenItemId = listenItem.id,
+                    segmentIndex = source.segmentIndex,
+                    positionMs = startPositionMs.coerceAtLeast(0L),
+                    updatedAtEpochMs = System.currentTimeMillis()
+                )
+            )
+        }
     }
 
     private suspend fun playNextSegmentIfAvailable() {

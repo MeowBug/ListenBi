@@ -572,7 +572,6 @@ private fun PlaybackSpeedSheet(
                 valueRange = MIN_PLAYBACK_SPEED..MAX_PLAYBACK_SPEED,
                 modifier = Modifier.fillMaxWidth()
             )
-            PlaybackSpeedMarkers()
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -945,32 +944,5 @@ private fun roundPlaybackSpeed(speed: Float): Float {
     return (kotlin.math.floor(speed.coerceIn(MIN_PLAYBACK_SPEED, MAX_PLAYBACK_SPEED).toDouble() * 10.0 + 0.5) / 10.0).toFloat()
 }
 
-@Composable
-private fun PlaybackSpeedMarkers() {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top
-    ) {
-        PLAYBACK_SPEED_MARKERS.forEach { speed ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    modifier = Modifier
-                        .size(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(MaterialTheme.colorScheme.outlineVariant)
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = formatSpeed(speed),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
 private const val MIN_PLAYBACK_SPEED = 0.5f
 private const val MAX_PLAYBACK_SPEED = 3f
-private val PLAYBACK_SPEED_MARKERS = listOf(0.5f, 1f, 1.5f, 2f, 3f)

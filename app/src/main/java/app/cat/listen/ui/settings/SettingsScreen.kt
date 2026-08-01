@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +63,9 @@ fun SettingsScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
+    val versionName = remember(context) {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+    }
     val storagePermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -129,8 +133,8 @@ fun SettingsScreen(
         item {
             SettingRow(
                 icon = Icons.Filled.Code,
-                title = "项目源码",
-                value = GITHUB_URL,
+                title = "ListenBi",
+                value = formatVersionSummary(versionName),
                 modifier = Modifier.clickable {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL)))
                 }
@@ -179,6 +183,10 @@ fun SettingsScreen(
             onDismiss = viewModel::closeThemeDialog
         )
     }
+}
+
+internal fun formatVersionSummary(versionName: String): String {
+    return "当前版本 $versionName"
 }
 
 @Composable

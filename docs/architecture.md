@@ -132,6 +132,10 @@
 5. `ListeningSessionCoordinator`
 6. `ListenBiPlaybackService`
 
+播放完成事件和切换 P 的播放器命令必须回到 Media3 所属的主线程执行。`ListeningSessionCoordinator`
+负责串行化切书、切 P 和自动续播操作；播放进度以 `listenItemId + segmentIndex + positionMs`
+为归属保存，切换书籍前先落库当前书籍的最新状态，避免不同书籍共享或覆盖进度。
+
 其中：
 
 1. `PlaybackSourceResolver` 负责把听书条目解析为可播放音频源
