@@ -1,338 +1,268 @@
 package app.cat.listen.ui.favorites
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.cat.listen.data.model.FavoriteCollection
 import app.cat.listen.data.model.FavoriteItem
-import coil.compose.AsyncImage
+import app.cat.listen.ui.components.ExpressiveHeader
+import app.cat.listen.ui.components.ListeningArtwork
+import app.cat.listen.ui.theme.FeatureShape
 
 @Composable
 fun FavoritesScreen(
     viewModel: FavoritesViewModel,
     innerPadding: PaddingValues,
     onOpenPlayer: () -> Unit,
+    onOpenAccount: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val state by viewModel.state.collectAsState()
-    val selectedCollectionId = state.selectedCollectionId
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    BackHandler(enabled = state.selectedCollectionId != null, onBack = viewModel::returnToCollections)
+    LaunchedEffect(viewModel) {
+        viewModel.playbackStarted.collect { onOpenPlayer() }
+    }
+    FavoritesContent(
+        state = state,
+        innerPadding = innerPadding,
+        onRefresh = viewModel::refreshVisibleCollection,
+        onOpenAccount = onOpenAccount,
+        onSelectCollection = viewModel::selectCollection,
+        onReturn = viewModel::returnToCollections,
+        onPlay = viewModel::playFromFavorite,
+        modifier = modifier
+    )
+}
 
+@Composable
+internal fun FavoritesContent(
+    state: FavoritesUiState,
+    innerPadding: PaddingValues,
+    onRefresh: () -> Unit,
+    onOpenAccount: () -> Unit,
+    onSelectCollection: (String) -> Unit,
+    onReturn: () -> Unit,
+    onPlay: (FavoriteItem) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val selected = state.selectedCollectionId != null
+    val loading = state.isLoadingCollections || state.isLoadingItems || state.isResolvingPlayback
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .padding(innerPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(16.dp)
+            .padding(innerPadding)
+            .consumeWindowInsets(innerPadding),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 20.dp)
     ) {
-        if (selectedCollectionId == null) {
-            item {
-                Text(
-                    text = "收藏夹",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        } else {
-            item {
-                FavoriteDetailHeader(
-                    title = state.selectedCollectionTitle ?: "收藏夹内容",
-                    onBack = viewModel::returnToCollections
-                )
-            }
-        }
-        state.errorMessage?.let { errorMessage ->
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = errorMessage,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                    OutlinedButton(onClick = viewModel::loadCollections) {
-                        Text(text = if (state.isLoginRequired) "重新检查登录态" else "重试")
-                    }
-                }
-            }
-        }
-        if (state.isLoadingCollections) {
-            item {
-                LoadingRow(text = "正在读取 Bilibili 收藏夹")
-            }
-        }
-        if (selectedCollectionId == null) {
-            items(state.collections, key = { it.id }) { collection ->
-                CollectionCard(
-                    collection = collection,
-                    onClick = { viewModel.selectCollection(collection.id) }
-                )
-            }
-        } else {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+        item {
+            ExpressiveHeader(title = "收藏夹") {
+                FilledTonalIconButton(
+                    onClick = onRefresh,
+                    enabled = !loading,
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.size(52.dp)
                 ) {
-                    Text(
-                        text = "可听内容",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    state.feedbackMessage?.let {
-                        Text(
-                            text = "已加入",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    if (state.isResolvingPlayback) {
-                        Text(
-                            text = "解析音频中",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
+                    Icon(Icons.Filled.Refresh, contentDescription = "刷新收藏夹")
                 }
             }
-            if (state.isLoadingItems) {
-                item {
-                    LoadingRow(text = "正在读取收藏内容")
-                }
-            } else if (state.items.isEmpty()) {
-                item {
-                    Text(
-                        text = "当前收藏夹暂无可显示内容",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            items(state.items, key = { it.id }) { item ->
-                FavoriteItemCard(
-                    item = item,
-                    onClick = {
-                        viewModel.playFromFavorite(item)
-                        onOpenPlayer()
-                    }
+        }
+
+        if (selected) {
+            item {
+                CollectionHeading(
+                    title = state.selectedCollectionTitle ?: "收藏内容",
+                    onReturn = onReturn
                 )
             }
         }
-    }
-}
 
-@Composable
-private fun FavoriteDetailHeader(
-    title: String,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "返回收藏夹"
-            )
+        when {
+            loading -> item {
+                Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        when {
+                            state.isResolvingPlayback -> "正在解析音频"
+                            selected -> "正在读取收藏内容"
+                            else -> "正在读取 Bilibili 收藏夹"
+                        }
+                    )
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            }
+
+            state.errorMessage != null -> item {
+                FavoritesMessage(
+                    title = if (state.isLoginRequired) "连接 Bilibili 账号" else "暂时无法完成操作",
+                    message = state.errorMessage,
+                    isError = !state.isLoginRequired,
+                    action = if (state.isLoginRequired) "前往登录" else "重试",
+                    onAction = if (state.isLoginRequired) onOpenAccount else onRefresh
+                )
+            }
+
+            selected && state.items.isEmpty() -> item {
+                FavoritesMessage("当前收藏夹为空", "切换收藏夹或刷新查看最新内容。", action = "切换收藏夹", onAction = onReturn)
+            }
+
+            !selected && state.collections.isEmpty() -> item {
+                FavoritesMessage("暂无收藏夹", "检查 Bilibili 收藏或「我的」中的收藏夹显示设置。", action = "刷新", onAction = onRefresh)
+            }
         }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+
+        if (selected) {
+            items(state.items, key = { it.id }) { item ->
+                FavoriteItemCard(item, enabled = !loading, onClick = { onPlay(item) })
+            }
+        } else {
+            items(state.collections, key = { it.id }) { collection ->
+                CollectionCard(collection, enabled = !loading, onClick = { onSelectCollection(collection.id) })
+            }
+        }
     }
 }
 
 @Composable
-private fun LoadingRow(text: String, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
+private fun CollectionHeading(title: String, onReturn: () -> Unit) {
+    Surface(
+        onClick = onReturn,
+        modifier = Modifier.fillMaxWidth(),
+        shape = FeatureShape,
+        color = MaterialTheme.colorScheme.primaryContainer
     ) {
-        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Row(
+            modifier = Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("切换收藏夹", style = MaterialTheme.typography.labelLarge)
+                Text(title, style = MaterialTheme.typography.headlineSmall)
+            }
+        }
     }
 }
 
 @Composable
-private fun CollectionCard(
-    collection: FavoriteCollection,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+private fun FavoritesMessage(
+    title: String,
+    message: String,
+    action: String,
+    onAction: () -> Unit,
+    isError: Boolean = false
 ) {
     Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+        modifier = Modifier.fillMaxWidth(),
+        shape = FeatureShape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer
+        )
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(message, style = MaterialTheme.typography.bodyMedium)
+            Button(onClick = onAction) { Text(action) }
+        }
+    }
+}
+
+@Composable
+private fun CollectionCard(collection: FavoriteCollection, enabled: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.Filled.Folder,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(32.dp)
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(text = collection.title, style = MaterialTheme.typography.titleMedium)
+            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer) {
+                Icon(Icons.Filled.Folder, contentDescription = null, modifier = Modifier.padding(10.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(collection.title, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = "${collection.itemCount} 条 · ${collection.description}",
+                    text = listOf("${collection.itemCount} 条", collection.description)
+                        .filter { it.isNotBlank() }.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Icon(
-                imageVector = Icons.Filled.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun FavoriteItemCard(
-    item: FavoriteItem,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            CoverPlaceholder(item, modifier = Modifier.size(68.dp))
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleSmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = "${item.uploaderName} · ${formatMinutes(item.durationMs)} 分钟",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = if (item.isMultiPart) "${item.partCount} P" else "单视频",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
             }
-            Icon(
-                imageVector = Icons.Filled.PlayArrow,
-                contentDescription = "播放",
-                tint = MaterialTheme.colorScheme.primary
-            )
+            Icon(Icons.Filled.ChevronRight, contentDescription = null)
         }
     }
 }
 
 @Composable
-private fun CoverPlaceholder(
-    item: FavoriteItem,
-    modifier: Modifier = Modifier
-) {
-    if (item.coverUrl.isNotBlank()) {
-        AsyncImage(
-            model = item.coverUrl,
-            contentDescription = item.title,
-            modifier = modifier
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(8.dp)),
-            contentScale = ContentScale.Crop
-        )
-        return
-    }
-    Box(
-        modifier = modifier
-            .aspectRatio(1f)
-            .clip(RoundedCornerShape(8.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.secondary,
-                        MaterialTheme.colorScheme.primary
-                    )
-                )
-            ),
-        contentAlignment = Alignment.Center
+private fun FavoriteItemCard(item: FavoriteItem, enabled: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
-        Text(
-            text = item.title.take(1),
-            color = Color.White,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold
-        )
+        Row(
+            modifier = Modifier.padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ListeningArtwork(
+                title = item.title,
+                url = item.coverUrl,
+                modifier = Modifier.size(48.dp),
+                shape = MaterialTheme.shapes.medium
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val segments = if (item.isMultiPart) "${item.partCount} 段" else "单视频"
+                Text(
+                    text = "$segments · ${item.durationMs / 60_000L} 分钟 · ${item.uploaderName}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        }
     }
 }
-
-private fun formatMinutes(durationMs: Long): Long = durationMs / 60_000L

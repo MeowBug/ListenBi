@@ -1,116 +1,52 @@
 # ListenBi
 
-ListenBi 是一个面向 Android 的第三方听书工具，目标是把用户在 Bilibili 收藏夹中的内容转化为更适合“只听不看”的收听体验。
+ListenBi 是一款面向 Android 的第三方听书工具。你可以把 Bilibili 收藏夹中的长视频、课程和故事加入本地书架，只听音频，并从上次的位置继续收听。
 
-它不是 Bilibili 官方产品。应用内登录态、Cookie 和其他敏感信息只应保存在用户本机，不能提交到仓库或公开分享。
+## 界面预览
 
-## 项目简介
+以下截图使用固定示例数据。
 
-ListenBi 当前聚焦于一个明确场景：把收藏夹里的长视频、小说讲述、课程、故事、解说等内容，当作音频内容来管理和收听。
+| 书架 | 收藏夹 | 播放器 | 我的 |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/shelf.png" alt="ListenBi 书架与继续收听卡片" width="210"> | <img src="docs/screenshots/favorites.png" alt="收藏夹与迷你播放条" width="210"> | <img src="docs/screenshots/player.png" alt="波形进度与花瓣形播放控件" width="210"> | <img src="docs/screenshots/settings.png" alt="账号、主题及后台播放设置" width="210"> |
 
-当前版本已经具备一套最小可用闭环：
+## 主要功能
 
-1. 通过设置页扫码登录 Bilibili 账号
-2. 读取用户收藏夹和收藏夹内容
-3. 将收藏项加入本地书架，或手动输入 BV/av 号添加条目
-4. 解析真实视频详情、分 P 信息和可播放音频流
-5. 使用 Media3 / ExoPlayer 播放音频
-6. 本地保存播放进度、分 P 位置和书签
-7. 提供后台播放开关、主题切换和收藏夹筛选
+- **添加与整理**：扫码登录后浏览 Bilibili 收藏夹，也可在书架手动输入 BV 号或 av 号。长按书架条目可以管理本地条目。
+- **收听与续播**：支持播放、暂停、快退或快进 30 秒、拖动进度、分 P 切换和调速。进度与书签保存在设备上，书架会显示当前或最近收听的条目。
+- **跨页控制**：收藏夹和「我的」在有播放会话时显示迷你播放条，可直接暂停、恢复或打开播放器。「我的」可以设置离开播放器后是否继续播放。
+- **外观**：Material 3 界面支持动态色和独立黑夜模式。播放器提供波形进度，主控在小屏和大字号下会调整布局。操作动效跟随系统动画设置。
 
-## 功能概览
+## 从源码运行
 
-### 首页
+需要支持 AGP 9.2 的 Android Studio、JDK 17 或兼容的更新版本，以及 Android SDK Platform 36.1。应用支持 Android 7.0（API 24）及以上。 [Android Gradle 插件兼容说明](https://developer.android.com/build/releases/agp-9-2-0-release-notes)
 
-1. 以单一“书架”展示本地听书条目
-2. 最近播放条目优先排序
-3. 支持手动输入 BV 号或 av 号添加内容
-4. 点击条目进入播放页
-5. 点击条目右侧按钮可直接播放或暂停
-6. 长按条目展开删除操作
-
-### 收藏夹
-
-1. 读取并展示 Bilibili 收藏夹列表
-2. 支持进入指定收藏夹查看内容
-3. 点击收藏项后加入本地书架并开始播放
-4. 可配合设置页的收藏夹筛选仅展示选中的收藏夹
-
-### 播放页
-
-1. 音频优先的播放界面
-2. 进度拖动、播放/暂停、前进后退 30 秒
-3. 上一分 P / 下一分 P 切换
-4. 分 P 目录弹窗
-5. 倍速选择
-6. 书签创建、跳转、重命名和删除
-
-### 我的
-
-1. 扫码登录与账号信息展示
-2. 收藏夹筛选
-3. 主题模式切换
-4. 后台播放开关
-5. GitHub 项目入口
-
-## 使用说明
-
-### 环境要求
-
-1. Android Studio 较新稳定版
-2. 可用的 Android SDK 与模拟器或真机
-3. JDK 与 Gradle 配置需和仓库当前设置保持一致
-
-### 本地运行
-
-在仓库根目录执行：
+在仓库根目录运行：
 
 ```bash
-./gradlew assembleDebug
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest
 ```
 
-如需运行单元测试：
+Debug APK 生成在 `app/build/outputs/apk/debug/app-debug.apk`。可通过 Android Studio 选择真机或模拟器运行，也可在 ADB 仅连接一台设备时安装：
 
 ```bash
-./gradlew testDebugUnitTest
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-安装并启动后，推荐按以下顺序使用：
+安装后，在「我的」点击账号卡片扫码登录，或者在「书架」通过右上角的添加按钮输入 BV 号或 av 号。收藏夹读取和音频解析依赖 Bilibili 网络服务，可能受登录状态或接口响应影响。
 
-1. 进入“我的”页
-2. 点击账号卡片，生成并扫码登录二维码
-3. 登录成功后返回“收藏夹”页读取收藏内容
-4. 点击收藏项开始播放，或在“首页”手动输入 BV/av 号添加内容
-5. 在播放页使用进度、分 P、倍速和书签功能
+## 开发与反馈
 
-### 后台播放说明
+项目为单模块 `:app`，使用 Kotlin、Jetpack Compose、Material 3、Room、DataStore 和 Media3。开发时可在连接设备后运行 `./gradlew :app:connectedDebugAndroidTest`。
 
-1. 应用已经接入基于 `MediaSessionService` 的后台播放基础能力
-2. “我的”页可控制离开播放页后是否继续播放
-3. 后台播放通知当前服务于 ListenBi 自身播放器体验，不代表任何官方能力
+- [项目文档](docs/README.md)
+- [架构说明](docs/architecture.md)
+- [Material You 迁移与验证记录](docs/material-you-migration.md)
+- [GitHub Issues](https://github.com/MeowBug/ListenBi/issues)
 
-## 技术栈
+报告问题时请附上 Android 版本、应用版本、复现步骤和错误提示。分享日志或截图前，请移除 Cookie、Token 和账号隐私信息。
 
-项目当前主要使用：
+## 许可证
 
-1. Kotlin
-2. Jetpack Compose
-3. Material 3
-4. Navigation Compose
-5. ViewModel + StateFlow
-6. Hilt
-7. Retrofit + OkHttp + Kotlinx Serialization
-8. Room + DataStore
-9. Media3 + ExoPlayer + MediaSessionService
-
-## 文档索引
-
-更多项目说明见：
-
-1. [docs/README.md](/Users/huan/Project/ListenBi/docs/README.md)
-2. [docs/project-overview.md](/Users/huan/Project/ListenBi/docs/project-overview.md)
-3. [docs/product-requirements.md](/Users/huan/Project/ListenBi/docs/product-requirements.md)
-4. [docs/architecture.md](/Users/huan/Project/ListenBi/docs/architecture.md)
-5. [docs/technical-selection.md](/Users/huan/Project/ListenBi/docs/technical-selection.md)
-6. [docs/development-rules.md](/Users/huan/Project/ListenBi/docs/development-rules.md)
-7. [docs/future-work.md](/Users/huan/Project/ListenBi/docs/future-work.md)
+项目使用 [Apache License 2.0](LICENSE)。ListenBi 是第三方工具，与 Bilibili 官方无关联。

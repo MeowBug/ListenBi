@@ -4,17 +4,17 @@
 
 ## 文档列表
 
-1. [project-overview.md](/Users/huan/Project/ListenBi/docs/project-overview.md)
+1. [project-overview.md](project-overview.md)
    项目定位、目标用户、产品边界和合规说明。
-2. [product-requirements.md](/Users/huan/Project/ListenBi/docs/product-requirements.md)
+2. [product-requirements.md](product-requirements.md)
    当前版本的核心功能、页面能力和交付优先级。
-3. [architecture.md](/Users/huan/Project/ListenBi/docs/architecture.md)
+3. [architecture.md](architecture.md)
    UI、数据、本地存储、远端接入和播放层边界。
-4. [technical-selection.md](/Users/huan/Project/ListenBi/docs/technical-selection.md)
+4. [technical-selection.md](technical-selection.md)
    当前技术栈与关键基础设施选型。
-5. [development-rules.md](/Users/huan/Project/ListenBi/docs/development-rules.md)
+5. [development-rules.md](development-rules.md)
    开发约束、数据安全规则与协作要求。
-6. [future-work.md](/Users/huan/Project/ListenBi/docs/future-work.md)
+6. [future-work.md](future-work.md)
    当前未完成但已确认需要继续推进的事项。
 7. [material-you-migration.md](material-you-migration.md)
    Material You 主题现状、页面改造顺序、代码组织与验收标准。
@@ -25,8 +25,8 @@
 
 当前文档描述的 ListenBi 版本基线包括：
 
-1. 三栏底部导航：`首页`、`收藏夹`、`我的`
-2. 播放页独立于底部导航，通过页面跳转进入
+1. 三栏底部导航：`书架`、`收藏夹`、`我的`
+2. 播放页独立于底部导航，收藏夹与「我的」可通过当前会话的迷你播放条进入
 3. 设置页扫码登录、账号资料、收藏夹筛选、主题切换、后台播放开关
 4. 收藏夹读取、收藏项导入、本地书架管理
 5. 真实音频流解析、Media3 播放、进度与书签本地保存

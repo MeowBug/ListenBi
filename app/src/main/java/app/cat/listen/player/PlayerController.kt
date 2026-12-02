@@ -13,7 +13,9 @@ data class PlayerUiState(
     val isPlaying: Boolean = false,
     val positionMs: Long = 0L,
     val canSeek: Boolean = true,
-    val playbackSpeed: Float = 1f
+    val playbackSpeed: Float = 1f,
+    val isBuffering: Boolean = false,
+    val hasPlaybackError: Boolean = false
 )
 
 interface PlayerController {

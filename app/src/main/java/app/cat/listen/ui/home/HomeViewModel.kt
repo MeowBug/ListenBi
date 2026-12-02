@@ -3,6 +3,7 @@ package app.cat.listen.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.cat.listen.data.model.ListenItem
+import app.cat.listen.data.model.PlaybackProgress
 import app.cat.listen.data.repository.LibraryRepository
 import app.cat.listen.data.repository.PlaybackProgressRepository
 import app.cat.listen.data.remote.BilibiliRemoteDataSource
@@ -11,9 +12,12 @@ import app.cat.listen.player.PlayerController
 import app.cat.listen.player.PlayerUiState
 import app.cat.listen.player.RecentListeningStore
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -26,7 +30,8 @@ data class HomeListenItemUiModel(
     val progressFraction: Float,
     val isNowPlaying: Boolean,
     val isPlaying: Boolean,
-    val shouldShowProgress: Boolean
+    val shouldShowProgress: Boolean,
+    val segmentIndex: Int = 0
 )
 
 data class HomeUiState(
@@ -35,7 +40,9 @@ data class HomeUiState(
     val isAddDialogVisible: Boolean = false,
     val videoInput: String = "",
     val addErrorMessage: String? = null,
-    val isAddingVideo: Boolean = false
+    val isAddingVideo: Boolean = false,
+    val continueItem: HomeListenItemUiModel? = null,
+    val isOpeningItem: Boolean = false
 )
 
 @HiltViewModel
@@ -51,35 +58,69 @@ class HomeViewModel @Inject constructor(
     private val mutableState = MutableStateFlow(loadState(expandedItemId = null, previous = null))
     private val uiMessageChannel = Channel<String>(capacity = Channel.BUFFERED)
 
+    private val mutablePlayerOpened = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val playerOpened = mutablePlayerOpened.asSharedFlow()
+
     val state: StateFlow<HomeUiState> = mutableState.asStateFlow()
     val uiMessages: Flow<String> = uiMessageChannel.receiveAsFlow()
 
-    fun playOrPause(listenItem: ListenItem) {
-        val playerState = playerController.state.value
-        if (playerState.nowPlaying?.listenItemId == listenItem.id && playerState.isPlaying) {
-            playerController.pause()
-            listeningSessionCoordinator.persistCurrentProgress()
-            refresh()
-            return
+    init {
+        var previousItemId = playerController.state.value.nowPlaying?.listenItemId
+        viewModelScope.launch {
+            playerController.state.collect { playerState ->
+                val itemId = playerState.nowPlaying?.listenItemId
+                if (itemId != previousItemId) {
+                    previousItemId = itemId
+                    refresh()
+                } else if (itemId != null) {
+                    val current = mutableState.value
+                    val active = current.shelfItems.firstOrNull { it.listenItem.id == itemId }
+                    if (active != null) {
+                        val updated = active.listenItem.toUiModel(playerState, progress = null)
+                        mutableState.value = current.copy(
+                            shelfItems = current.shelfItems.map { if (it == active) updated else it },
+                            continueItem = updated
+                        )
+                    }
+                }
+            }
         }
-        play(listenItem)
     }
 
-    fun play(listenItem: ListenItem) {
+    fun playOrPause(listenItem: ListenItem) {
+        val playerState = playerController.state.value
+        if (playerState.nowPlaying?.listenItemId == listenItem.id) {
+            listeningSessionCoordinator.togglePlayback()
+            refresh()
+        } else {
+            play(listenItem)
+        }
+    }
+
+    fun play(listenItem: ListenItem, openPlayer: Boolean = false) {
+        if (mutableState.value.isOpeningItem) return
         val playerState = playerController.state.value
         if (playerState.nowPlaying?.listenItemId == listenItem.id) {
             if (!playerState.isPlaying) {
-                playerController.resume()
-                listeningSessionCoordinator.persistCurrentProgress()
+                listeningSessionCoordinator.togglePlayback()
                 refresh()
             }
+            if (openPlayer) mutablePlayerOpened.tryEmit(Unit)
             return
         }
         viewModelScope.launch {
-            runCatching {
+            mutableState.value = mutableState.value.copy(isOpeningItem = true)
+            try {
                 listeningSessionCoordinator.play(listenItem)
+                if (openPlayer) mutablePlayerOpened.tryEmit(Unit)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (failure: Exception) {
+                uiMessageChannel.trySend(failure.message ?: "暂时无法播放，请稍后重试")
+            } finally {
+                mutableState.value = mutableState.value.copy(isOpeningItem = false)
+                refresh()
             }
-            refresh()
         }
     }
 
@@ -194,37 +235,45 @@ class HomeViewModel @Inject constructor(
             compareBy<ListenItem> { recentRank[it.id] ?: Int.MAX_VALUE }
                 .thenBy { it.title }
         )
+        val progressById = sortedItems.associate { it.id to playbackProgressRepository.getPlaybackProgress(it.id) }
+        val shelfItems = sortedItems.map { it.toUiModel(playerState, progressById[it.id]) }
+        val latestProgress = progressById.values.filterNotNull().maxByOrNull { it.updatedAtEpochMs }
+        val continueItem = shelfItems.firstOrNull { it.isNowPlaying }
+            ?: shelfItems.firstOrNull { it.listenItem.id == latestProgress?.listenItemId }
         return HomeUiState(
-            shelfItems = sortedItems.map { it.toUiModel(playerState) },
+            shelfItems = shelfItems,
             expandedItemId = expandedItemId?.takeIf { id -> sortedItems.any { it.id == id } },
             isAddDialogVisible = previous?.isAddDialogVisible ?: false,
             videoInput = previous?.videoInput.orEmpty(),
             addErrorMessage = previous?.addErrorMessage,
-            isAddingVideo = previous?.isAddingVideo ?: false
+            isAddingVideo = previous?.isAddingVideo ?: false,
+            continueItem = continueItem,
+            isOpeningItem = previous?.isOpeningItem ?: false
         )
     }
 
-    private fun ListenItem.toUiModel(playerState: PlayerUiState): HomeListenItemUiModel {
+    private fun ListenItem.toUiModel(playerState: PlayerUiState, progress: PlaybackProgress?): HomeListenItemUiModel {
         val isNowPlaying = playerState.nowPlaying?.listenItemId == id
-        val progress = playbackProgressRepository.getPlaybackProgress(id)
         val positionMs = if (isNowPlaying) playerState.positionMs else progress?.positionMs ?: 0L
         val segmentIndex = if (isNowPlaying) {
             playerState.nowPlaying?.segmentIndex ?: 0
         } else {
             progress?.segmentIndex ?: 0
         }
-        val fraction = if (totalDurationMs > 0L) {
-            (positionMs.toFloat() / totalDurationMs.toFloat()).coerceIn(0f, 1f)
+        val durationMs = playerState.nowPlaying?.durationMs?.takeIf { isNowPlaying && it > 0L } ?: totalDurationMs
+        val fraction = if (durationMs > 0L) {
+            (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
         } else {
             0f
         }
         return HomeListenItemUiModel(
             listenItem = this,
-            progressText = "第 ${segmentIndex + 1}/${segmentCount} 段 · ${formatMinutes(positionMs)}/${formatMinutes(totalDurationMs)} 分钟",
+            progressText = "第 ${segmentIndex + 1}/${segmentCount} 段 · ${formatMinutes(positionMs)}/${formatMinutes(durationMs)} 分钟",
             progressFraction = fraction,
             isNowPlaying = isNowPlaying,
             isPlaying = isNowPlaying && playerState.isPlaying,
-            shouldShowProgress = isNowPlaying
+            shouldShowProgress = isNowPlaying || progress != null,
+            segmentIndex = segmentIndex
         )
     }
 

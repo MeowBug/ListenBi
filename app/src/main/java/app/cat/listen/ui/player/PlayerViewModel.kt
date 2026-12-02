@@ -11,6 +11,7 @@ import app.cat.listen.player.ListeningSessionCoordinator
 import app.cat.listen.player.PlayerController
 import app.cat.listen.player.PlayerUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,7 +26,9 @@ data class PlayerScreenUiState(
     val segmentCount: Int = 1,
     val speedAppliesOnlyToCurrentBook: Boolean = false,
     val editingBookmarkId: String? = null,
-    val editingBookmarkNote: String = ""
+    val editingBookmarkNote: String = "",
+    val isChangingSegment: Boolean = false,
+    val actionError: String? = null
 )
 
 @HiltViewModel
@@ -44,6 +47,7 @@ class PlayerViewModel @Inject constructor(
     val state: StateFlow<PlayerScreenUiState> = mutableState.asStateFlow()
     private var globalPlaybackSpeed = 1f
     private var bookPlaybackSpeeds: Map<String, Float> = emptyMap()
+    private var pendingSegmentChanges = 0
 
     init {
         viewModelScope.launch {
@@ -61,7 +65,6 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             playerController.state.collect { playerState ->
                 val listenItemId = playerState.nowPlaying?.listenItemId
-                val current = mutableState.value
                 val effectiveSpeed = PlaybackSpeedPreferences.resolvePlaybackSpeed(
                     listenItemId = listenItemId,
                     globalSpeed = globalPlaybackSpeed,
@@ -70,14 +73,7 @@ class PlayerViewModel @Inject constructor(
                 if (!playerState.playbackSpeed.isSameSpeed(effectiveSpeed)) {
                     playerController.setPlaybackSpeed(effectiveSpeed)
                 }
-                mutableState.value = PlayerScreenUiState(
-                    playerState = playerController.state.value,
-                    bookmarks = listenItemId?.let(bookmarkRepository::getBookmarks).orEmpty(),
-                    segmentCount = (listenItemId?.let(::segmentCountFor) ?: 1).coerceAtLeast(1),
-                    speedAppliesOnlyToCurrentBook = current.speedAppliesOnlyToCurrentBook,
-                    editingBookmarkId = current.editingBookmarkId,
-                    editingBookmarkNote = current.editingBookmarkNote
-                )
+                refresh()
             }
         }
     }
@@ -85,22 +81,25 @@ class PlayerViewModel @Inject constructor(
     fun refresh() {
         val playerState = playerController.state.value
         val listenItemId = playerState.nowPlaying?.listenItemId
-        mutableState.value = PlayerScreenUiState(
+        val current = mutableState.value
+        val bookmarks = listenItemId?.let(bookmarkRepository::getBookmarks).orEmpty()
+        val editingBookmarkId = current.editingBookmarkId?.takeIf { id ->
+            bookmarks.any { it.id == id }
+        }
+        mutableState.value = current.copy(
             playerState = playerState,
-            bookmarks = listenItemId?.let(bookmarkRepository::getBookmarks).orEmpty(),
+            bookmarks = bookmarks,
             segmentCount = (listenItemId?.let(::segmentCountFor) ?: 1).coerceAtLeast(1),
-            speedAppliesOnlyToCurrentBook = mutableState.value.speedAppliesOnlyToCurrentBook,
-            editingBookmarkId = mutableState.value.editingBookmarkId,
-            editingBookmarkNote = mutableState.value.editingBookmarkNote
+            editingBookmarkId = editingBookmarkId,
+            editingBookmarkNote = if (editingBookmarkId == null) "" else current.editingBookmarkNote,
+            actionError = current.actionError.takeIf {
+                current.playerState.nowPlaying?.listenItemId == listenItemId
+            }
         )
     }
 
     fun togglePlayback() {
-        if (state.value.playerState.isPlaying) {
-            playerController.pause()
-        } else {
-            playerController.resume()
-        }
+        listeningSessionCoordinator.togglePlayback()
         refresh()
     }
 
@@ -159,17 +158,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun jumpToBookmark(bookmark: PlaybackBookmark) {
-        val listenItem = libraryRepository.getListenItems()
-            .firstOrNull { it.id == bookmark.listenItemId }
-            ?: return
-        viewModelScope.launch {
-            listeningSessionCoordinator.playSegment(
-                listenItem = listenItem,
-                segmentIndex = bookmark.segmentIndex,
-                startPositionMs = bookmark.positionMs
-            )
-            refresh()
-        }
+        playSegment(bookmark.listenItemId, bookmark.segmentIndex, bookmark.positionMs)
     }
 
     fun deleteBookmark(bookmarkId: String) {
@@ -211,28 +200,39 @@ class PlayerViewModel @Inject constructor(
 
     fun playSegment(segmentIndex: Int) {
         val nowPlaying = playerController.state.value.nowPlaying ?: return
+        playSegment(nowPlaying.listenItemId, segmentIndex, startPositionMs = 0L)
+    }
+
+    private fun playSegment(listenItemId: String, segmentIndex: Int, startPositionMs: Long) {
         val listenItem = libraryRepository.getListenItems()
-            .firstOrNull { it.id == nowPlaying.listenItemId }
+            .firstOrNull { it.id == listenItemId }
             ?: return
+
         viewModelScope.launch {
-            listeningSessionCoordinator.playSegment(
-                listenItem = listenItem,
-                segmentIndex = segmentIndex,
-                startPositionMs = 0L
-            )
-            refresh()
+            pendingSegmentChanges++
+            mutableState.value = mutableState.value.copy(isChangingSegment = true, actionError = null)
+            try {
+                listeningSessionCoordinator.playSegment(listenItem, segmentIndex, startPositionMs)
+                mutableState.value = mutableState.value.copy(actionError = null)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                mutableState.value = mutableState.value.copy(
+                    actionError = "无法打开所选分 P 或书签，请稍后再试。"
+                )
+            } finally {
+                pendingSegmentChanges--
+                mutableState.value = mutableState.value.copy(isChangingSegment = pendingSegmentChanges > 0)
+                refresh()
+            }
         }
     }
 
-    fun leavePlayer() {
-        viewModelScope.launch {
-            listeningSessionCoordinator.persistCurrentProgress()
-            if (!playbackSettingsRepository.backgroundPlaybackEnabled.first()) {
-                playerController.pause()
-                listeningSessionCoordinator.persistCurrentProgress()
-            }
-            refresh()
+    suspend fun leavePlayer() {
+        if (!playbackSettingsRepository.backgroundPlaybackEnabled.first()) {
+            playerController.pause()
         }
+        listeningSessionCoordinator.persistCurrentProgress()
     }
 
     private fun segmentCountFor(listenItemId: String): Int {

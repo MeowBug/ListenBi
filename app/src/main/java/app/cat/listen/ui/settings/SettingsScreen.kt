@@ -11,6 +11,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,6 +31,8 @@ import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +40,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -48,7 +50,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.cat.listen.ui.components.ExpressiveHeader
+import app.cat.listen.ui.theme.FeatureShape
 import app.cat.listen.data.preferences.AppThemeMode
 import app.cat.listen.data.model.FavoriteCollection
 import coil.compose.AsyncImage
@@ -61,7 +68,7 @@ fun SettingsScreen(
     innerPadding: PaddingValues,
     modifier: Modifier = Modifier
 ) {
-    val state by viewModel.state.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val versionName = remember(context) {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
@@ -74,73 +81,20 @@ fun SettingsScreen(
         }
     }
 
-    LazyColumn(
+    SettingsContent(
+        state = state,
+        versionName = versionName,
+        innerPadding = innerPadding,
+        onLogin = viewModel::startQrLogin,
+        onSelectTheme = viewModel::openThemeDialog,
+        onToggleBackground = viewModel::setBackgroundPlaybackEnabled,
+        onToggleFilter = viewModel::setFavoriteFilterEnabled,
+        onEditFilter = viewModel::openFavoriteFilterDialog,
+        onOpenProject = {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL)))
+        },
         modifier = modifier
-            .fillMaxSize()
-            .padding(innerPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(16.dp)
-    ) {
-        item {
-            Text(
-                text = "我的",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-        item {
-            ProfileCard(
-                userName = state.userName,
-                faceUrl = state.userFaceUrl,
-                statusText = state.loginStatusText,
-                onClick = viewModel::startQrLogin
-            )
-        }
-        item {
-            FavoriteFilterCard(
-                enabled = state.favoriteFilterEnabled,
-                isLoggedIn = state.isLoggedIn,
-                onEnabledChange = viewModel::setFavoriteFilterEnabled,
-                onClick = viewModel::openFavoriteFilterDialog,
-                selectedCount = state.selectedFavoriteCollectionIds.size
-            )
-        }
-        item {
-            SettingRow(
-                icon = Icons.Filled.DarkMode,
-                title = "主题方案",
-                value = state.themeMode.label,
-                modifier = Modifier.clickable(onClick = viewModel::openThemeDialog)
-            )
-        }
-        item {
-            SettingRow(
-                icon = Icons.Filled.Settings,
-                title = "后台播放",
-                value = if (state.backgroundPlaybackEnabled) {
-                    "返回播放页后继续播放"
-                } else {
-                    "返回播放页时保存进度并暂停"
-                },
-                trailing = {
-                    Switch(
-                        checked = state.backgroundPlaybackEnabled,
-                        onCheckedChange = viewModel::setBackgroundPlaybackEnabled
-                    )
-                }
-            )
-        }
-        item {
-            SettingRow(
-                icon = Icons.Filled.Code,
-                title = "ListenBi",
-                value = formatVersionSummary(versionName),
-                modifier = Modifier.clickable {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL)))
-                }
-            )
-        }
-    }
+    )
 
     if (state.isQrDialogVisible) {
         QrLoginDialog(
@@ -185,6 +139,86 @@ fun SettingsScreen(
     }
 }
 
+@Composable
+internal fun SettingsContent(
+    state: SettingsUiState,
+    versionName: String,
+    innerPadding: PaddingValues,
+    onLogin: () -> Unit,
+    onSelectTheme: () -> Unit,
+    onToggleBackground: (Boolean) -> Unit,
+    onToggleFilter: (Boolean) -> Unit,
+    onEditFilter: () -> Unit,
+    onOpenProject: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(innerPadding)
+            .consumeWindowInsets(innerPadding),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(16.dp)
+    ) {
+        item { ExpressiveHeader(title = "我的") }
+        item {
+            ProfileCard(
+                userName = if (state.isLoggedIn) state.userName else "Bilibili 账号",
+                faceUrl = state.userFaceUrl,
+                statusText = if (state.isLoggedIn) state.loginStatusText else "${state.loginStatusText} · 扫码登录",
+                onClick = onLogin
+            )
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("外观与播放", style = MaterialTheme.typography.titleMedium)
+                SettingRow(
+                    icon = Icons.Filled.DarkMode,
+                    title = "主题方案",
+                    value = state.themeMode.label,
+                    modifier = Modifier.clickable(onClick = onSelectTheme)
+                )
+                SettingRow(
+                    icon = Icons.Filled.Settings,
+                    title = "后台播放",
+                    value = if (state.backgroundPlaybackEnabled) {
+                        "离开播放器后继续播放"
+                    } else {
+                        "离开播放器后保存进度并暂停"
+                    },
+                    trailing = {
+                        Switch(
+                            checked = state.backgroundPlaybackEnabled,
+                            onCheckedChange = onToggleBackground,
+                            modifier = Modifier.semantics { contentDescription = "后台播放" }
+                        )
+                    }
+                )
+            }
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("收藏夹", style = MaterialTheme.typography.titleMedium)
+                FavoriteFilterCard(
+                    enabled = state.favoriteFilterEnabled,
+                    isLoggedIn = state.isLoggedIn,
+                    onEnabledChange = onToggleFilter,
+                    onClick = onEditFilter,
+                    selectedCount = state.selectedFavoriteCollectionIds.size
+                )
+            }
+        }
+        item {
+            SettingRow(
+                icon = Icons.Filled.Code,
+                title = "ListenBi · 第三方听书工具",
+                value = formatVersionSummary(versionName),
+                modifier = Modifier.clickable(onClick = onOpenProject)
+            )
+        }
+    }
+}
+
 internal fun formatVersionSummary(versionName: String): String {
     return "当前版本 $versionName"
 }
@@ -200,7 +234,12 @@ private fun ProfileCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(onClickLabel = "扫码登录", onClick = onClick),
+        shape = FeatureShape,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+        )
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
@@ -216,12 +255,9 @@ private fun ProfileCard(
                         .clip(CircleShape)
                 )
             } else {
-                Icon(
-                    imageVector = Icons.Filled.Person,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(48.dp)
-                )
+                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primary) {
+                    Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.padding(12.dp))
+                }
             }
             Column(
                 modifier = Modifier.weight(1f),
@@ -231,20 +267,17 @@ private fun ProfileCard(
                     text = userName,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "$statusText · 点击扫码登录",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = statusText,
+                    style = MaterialTheme.typography.bodyMedium
                 )
             }
-            Icon(
-                imageVector = Icons.Filled.QrCode,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
+            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
+                Icon(Icons.Filled.QrCode, contentDescription = null, modifier = Modifier.padding(10.dp))
+            }
         }
     }
 }
@@ -273,7 +306,7 @@ private fun FavoriteFilterCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(text = "收藏夹筛选", style = MaterialTheme.typography.titleSmall)
                     Text(
                         text = when {
@@ -288,7 +321,8 @@ private fun FavoriteFilterCard(
                 Switch(
                     checked = enabled,
                     onCheckedChange = onEnabledChange,
-                    enabled = isLoggedIn
+                    enabled = isLoggedIn,
+                    modifier = Modifier.semantics { contentDescription = "收藏夹筛选" }
                 )
             }
         }
@@ -513,7 +547,7 @@ private fun SettingRow(
     modifier: Modifier = Modifier,
     trailing: @Composable (() -> Unit)? = null
 ) {
-    Card(modifier = modifier.fillMaxWidth()) {
+    Card(modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
         Row(
             modifier = Modifier.padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -532,9 +566,7 @@ private fun SettingRow(
                 Text(
                     text = value,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             trailing?.invoke()

@@ -101,6 +101,17 @@ class ListeningSessionCoordinator(
         }
     }
 
+    fun togglePlayback() {
+        val state = playerController.state.value
+        if (state.nowPlaying == null) return
+        if (state.isPlaying) {
+            playerController.pause()
+        } else {
+            playerController.resume()
+        }
+        persistCurrentProgress()
+    }
+
     fun persistCurrentProgress() {
         persistProgress(force = true)
     }

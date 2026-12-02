@@ -12,7 +12,9 @@ import app.cat.listen.data.repository.LibraryRepository
 import app.cat.listen.player.ListeningSessionCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -42,6 +44,10 @@ class FavoritesViewModel @Inject constructor(
 
     private val mutableState = MutableStateFlow(FavoritesUiState(isLoadingCollections = true))
 
+    private val mutablePlaybackStarted = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val playbackStarted = mutablePlaybackStarted.asSharedFlow()
+    private var failedPlaybackItem: FavoriteItem? = null
+
     val state: StateFlow<FavoritesUiState> = mutableState.asStateFlow()
 
     init {
@@ -54,10 +60,20 @@ class FavoritesViewModel @Inject constructor(
                     loadCollections()
                 }
         }
-        loadCollections()
+    }
+
+    fun refreshVisibleCollection() {
+        val current = mutableState.value
+        val item = failedPlaybackItem
+        when {
+            item != null -> playFromFavorite(item)
+            current.selectedCollectionId != null -> loadItems(current.selectedCollectionId)
+            else -> loadCollections()
+        }
     }
 
     fun loadCollections() {
+        failedPlaybackItem = null
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(
                 isLoadingCollections = true,
@@ -75,7 +91,8 @@ class FavoritesViewModel @Inject constructor(
                     selectedCollectionId = null,
                     selectedCollectionTitle = null,
                     items = emptyList(),
-                    isLoadingCollections = false
+                    isLoadingCollections = false,
+                    isLoadingItems = false
                 )
             }.onFailure { throwable ->
                 mutableState.value = mutableState.value.copy(
@@ -88,6 +105,7 @@ class FavoritesViewModel @Inject constructor(
     }
 
     fun selectCollection(collectionId: String) {
+        failedPlaybackItem = null
         val title = mutableState.value.collections.firstOrNull { it.id == collectionId }?.title
         mutableState.value = mutableState.value.copy(
             selectedCollectionId = collectionId,
@@ -100,18 +118,22 @@ class FavoritesViewModel @Inject constructor(
     }
 
     fun returnToCollections() {
+        failedPlaybackItem = null
         mutableState.value = mutableState.value.copy(
             selectedCollectionId = null,
             selectedCollectionTitle = null,
             items = emptyList(),
             feedbackMessage = null,
             errorMessage = null,
-            isLoadingItems = false,
-            isResolvingPlayback = false
+            isLoadingItems = false
         )
     }
 
     fun playFromFavorite(item: FavoriteItem) {
+        val current = mutableState.value
+        if (current.isResolvingPlayback) return
+        val origin = current.selectedCollectionId
+        failedPlaybackItem = null
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(
                 isResolvingPlayback = true,
@@ -123,16 +145,20 @@ class FavoritesViewModel @Inject constructor(
                 listeningSessionCoordinator.play(created)
                 created
             }.onSuccess { created ->
-                mutableState.value = mutableState.value.copy(
-                    isResolvingPlayback = false,
-                    feedbackMessage = "开始收听：${created.title}"
-                )
+                mutableState.value = mutableState.value.copy(isResolvingPlayback = false)
+                if (mutableState.value.selectedCollectionId == origin) {
+                    mutableState.value = mutableState.value.copy(feedbackMessage = "开始收听：${created.title}")
+                    mutablePlaybackStarted.tryEmit(Unit)
+                }
             }.onFailure { throwable ->
-                mutableState.value = mutableState.value.copy(
-                    isResolvingPlayback = false,
-                    errorMessage = throwable.userMessage(),
-                    isLoginRequired = throwable is BilibiliLoginRequiredException
-                )
+                mutableState.value = mutableState.value.copy(isResolvingPlayback = false)
+                if (mutableState.value.selectedCollectionId == origin) {
+                    failedPlaybackItem = item
+                    mutableState.value = mutableState.value.copy(
+                        errorMessage = throwable.userMessage(),
+                        isLoginRequired = throwable is BilibiliLoginRequiredException
+                    )
+                }
             }
         }
     }
@@ -142,16 +168,19 @@ class FavoritesViewModel @Inject constructor(
             mutableState.value = mutableState.value.copy(
                 isLoadingItems = true,
                 feedbackMessage = null,
-                errorMessage = null
+                errorMessage = null,
+                isLoginRequired = false
             )
             runCatching {
                 favoritesRepository.getFavoriteItems(collectionId = collectionId)
             }.onSuccess { items ->
+                if (mutableState.value.selectedCollectionId != collectionId) return@onSuccess
                 mutableState.value = mutableState.value.copy(
                     items = items,
                     isLoadingItems = false
                 )
             }.onFailure { throwable ->
+                if (mutableState.value.selectedCollectionId != collectionId) return@onFailure
                 mutableState.value = mutableState.value.copy(
                     items = emptyList(),
                     isLoadingItems = false,

@@ -1,5 +1,12 @@
 package app.cat.listen.ui.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -7,29 +14,30 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -39,61 +47,100 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.cat.listen.ui.components.ExpressiveHeader
+import app.cat.listen.ui.components.ListeningArtwork
+import app.cat.listen.ui.theme.FeatureShape
+import app.cat.listen.ui.theme.PlaybackButtonShape
 import app.cat.listen.data.model.ListenItem
-import coil.compose.AsyncImage
 
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
     innerPadding: PaddingValues,
     onOpenPlayer: () -> Unit,
+    onImport: () -> Unit,
     onShowSnackbar: suspend (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    LaunchedEffect(Unit) {
+    LaunchedEffect(viewModel) {
         viewModel.refresh()
     }
-    val state by viewModel.state.collectAsState()
-    val listState = rememberLazyListState()
-
-    LaunchedEffect(listState.isScrollInProgress) {
-        if (listState.isScrollInProgress) {
-            viewModel.collapseExpandedItem()
-        }
-    }
-
+    val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) {
-        viewModel.uiMessages.collect { message ->
-            onShowSnackbar(message)
-        }
+        viewModel.uiMessages.collect { message -> onShowSnackbar(message) }
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.playerOpened.collect { onOpenPlayer() }
+    }
+    HomeContent(
+        state = state,
+        innerPadding = innerPadding,
+        onImport = onImport,
+        onAdd = viewModel::showAddDialog,
+        onOpenItem = { item -> viewModel.play(item, openPlayer = true) },
+        onToggleItem = viewModel::playOrPause,
+        onExpand = viewModel::toggleExpandedItem,
+        onCollapse = viewModel::collapseExpandedItem,
+        onDelete = viewModel::deleteListenItem,
+        modifier = modifier
+    )
+
+    if (state.isAddDialogVisible) {
+        AddVideoDialog(
+            input = state.videoInput,
+            isAdding = state.isAddingVideo,
+            errorMessage = state.addErrorMessage,
+            onInputChanged = viewModel::onVideoInputChanged,
+            onConfirm = viewModel::addVideoFromInput,
+            onDismiss = viewModel::hideAddDialog
+        )
+    }
+}
+
+@Composable
+internal fun HomeContent(
+    state: HomeUiState,
+    innerPadding: PaddingValues,
+    onImport: () -> Unit,
+    onAdd: () -> Unit,
+    onOpenItem: (ListenItem) -> Unit,
+    onToggleItem: (ListenItem) -> Unit,
+    onExpand: (String) -> Unit,
+    onCollapse: () -> Unit,
+    onDelete: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) onCollapse()
     }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .padding(innerPadding)
+            .consumeWindowInsets(innerPadding)
             .pointerInput(state.expandedItemId) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
                     val up = waitForUpOrCancellation(pass = PointerEventPass.Final)
                     if (up != null && !up.isConsumed) {
-                        viewModel.collapseExpandedItem()
+                        onCollapse()
                     }
                 }
             }
@@ -105,99 +152,109 @@ fun HomeScreen(
             contentPadding = PaddingValues(16.dp)
         ) {
             item {
-                SectionTitle(
-                    icon = Icons.AutoMirrored.Filled.LibraryBooks,
-                    title = "书架",
-                    action = {
-                        IconButton(onClick = viewModel::showAddDialog) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = "添加听书条目"
-                            )
-                        }
-                    },
-                    modifier = Modifier.dismissExpandedOnClick { viewModel.collapseExpandedItem() }
-                )
+                ExpressiveHeader(title = "书架") {
+                    FilledTonalIconButton(
+                        onClick = onAdd,
+                        shape = MaterialTheme.shapes.large,
+                        modifier = Modifier.size(52.dp)
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = "添加听书条目")
+                    }
+                }
+            }
+            if (state.isOpeningItem) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("正在解析音频", style = MaterialTheme.typography.bodyMedium)
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            state.continueItem?.let { entry ->
+                item(key = "continue-listening") {
+                    ContinueListeningCard(entry, onOpen = { onOpenItem(entry.listenItem) })
+                }
             }
             if (state.shelfItems.isEmpty()) {
-                item {
-                    EmptyStateCard(
-                        text = "从收藏夹或 BV/av 号添加听书条目后会出现在这里",
-                        modifier = Modifier.dismissExpandedOnClick { viewModel.collapseExpandedItem() }
-                    )
-                }
+                item { EmptyShelf(onAdd = onAdd, onImport = onImport) }
             } else {
+                item { Text("我的条目", style = MaterialTheme.typography.titleMedium) }
                 items(state.shelfItems, key = { it.listenItem.id }) { item ->
                     val isExpanded = state.expandedItemId == item.listenItem.id
                     ListenItemCard(
                         item = item,
                         expanded = isExpanded,
                         onClick = {
-                            if (!isExpanded) {
-                                viewModel.collapseExpandedItem()
-                            }
-                            viewModel.play(item.listenItem)
-                            onOpenPlayer()
+                            onCollapse()
+                            onOpenItem(item.listenItem)
                         },
-                        onLongClick = { viewModel.toggleExpandedItem(item.listenItem.id) },
+                        onLongClick = { onExpand(item.listenItem.id) },
                         onPlayClick = {
-                            if (!isExpanded) {
-                                viewModel.collapseExpandedItem()
-                            }
-                            viewModel.playOrPause(item.listenItem)
+                            onCollapse()
+                            onToggleItem(item.listenItem)
                         },
-                        onDeleteClick = { viewModel.deleteListenItem(item.listenItem.id) }
+                        onDeleteClick = { onDelete(item.listenItem.id) }
                     )
                 }
             }
         }
-
-        if (state.isAddDialogVisible) {
-            AddVideoDialog(
-                input = state.videoInput,
-                isAdding = state.isAddingVideo,
-                errorMessage = state.addErrorMessage,
-                onInputChanged = viewModel::onVideoInputChanged,
-                onConfirm = viewModel::addVideoFromInput,
-                onDismiss = viewModel::hideAddDialog
-            )
-        }
     }
 }
 
-private fun Modifier.dismissExpandedOnClick(onDismiss: () -> Unit): Modifier {
-    return combinedClickable(
-        interactionSource = MutableInteractionSource(),
-        indication = null,
-        onClick = onDismiss
-    )
-}
-
 @Composable
-private fun SectionTitle(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    modifier: Modifier = Modifier,
-    action: @Composable (() -> Unit)? = null
-) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+private fun ContinueListeningCard(item: HomeListenItemUiModel, onOpen: () -> Unit) {
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    val colors = MaterialTheme.colorScheme
+    val pressedTint by animateFloatAsState(
+        targetValue = if (pressed) 0.10f else 0f,
+        animationSpec = tween(120),
+        label = "继续收听按压颜色"
+    )
+    Surface(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth(),
+        shape = FeatureShape,
+        color = lerp(colors.primaryContainer, colors.onPrimaryContainer, pressedTint),
+        contentColor = colors.onPrimaryContainer,
+        interactionSource = interactions
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp)
-        )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f)
-        )
-        action?.invoke()
+        BoxWithConstraints {
+            val compact = maxWidth < 330.dp || LocalDensity.current.fontScale >= 1.5f
+            Row(
+                modifier = Modifier.padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ListeningArtwork(
+                    title = item.listenItem.title,
+                    url = item.listenItem.coverUrl,
+                    modifier = Modifier.size(if (compact) 56.dp else 104.dp)
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text("继续收听", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = item.listenItem.title,
+                        style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(item.progressText, style = MaterialTheme.typography.bodyMedium)
+                }
+                Icon(
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier
+                        .size(if (compact) 40.dp else 50.dp)
+                        .background(MaterialTheme.colorScheme.primary, PlaybackButtonShape)
+                        .padding(8.dp)
+                )
+            }
+        }
     }
 }
 
@@ -257,18 +314,22 @@ private fun ListenItemCard(
     modifier: Modifier = Modifier,
     expanded: Boolean = false
 ) {
+    val shape = MaterialTheme.shapes.medium
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .clip(shape)
             .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
+                interactionSource = null,
+                indication = ripple(),
                 onClick = onClick,
+                onLongClickLabel = if (expanded) "收起条目操作" else "显示条目操作",
                 onLongClick = onLongClick
             ),
+        shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = if (item.isNowPlaying) {
-                MaterialTheme.colorScheme.primaryContainer
+                MaterialTheme.colorScheme.secondaryContainer
             } else {
                 MaterialTheme.colorScheme.surfaceContainer
             }
@@ -279,7 +340,12 @@ private fun ListenItemCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CoverPlaceholder(item.listenItem, modifier = Modifier.size(72.dp))
+            ListeningArtwork(
+                title = item.listenItem.title,
+                url = item.listenItem.coverUrl,
+                modifier = Modifier.size(48.dp),
+                shape = MaterialTheme.shapes.medium
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -317,15 +383,20 @@ private fun ListenItemCard(
                 )
             }
         }
-        if (expanded) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(tween(180), expandFrom = Alignment.Top) + fadeIn(tween(140)),
+            exit = shrinkVertically(tween(150), shrinkTowards = Alignment.Top) + fadeOut(tween(100)),
+            label = "书架条目操作"
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 96.dp, end = 12.dp, bottom = 12.dp),
+                    .padding(start = 64.dp, end = 12.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                androidx.compose.material3.TextButton(onClick = onDeleteClick) {
+                TextButton(onClick = onDeleteClick, enabled = expanded) {
                     Icon(
                         imageVector = Icons.Filled.Delete,
                         contentDescription = null,
@@ -339,88 +410,20 @@ private fun ListenItemCard(
 }
 
 @Composable
-private fun CoverPlaceholder(
-    item: ListenItem,
-    modifier: Modifier = Modifier
-) {
-    val coverUrl = item.coverUrl.toDisplayImageUrl()
-    Box(
-        modifier = modifier
-            .aspectRatio(1f)
-            .clip(RoundedCornerShape(8.dp)),
-        contentAlignment = Alignment.Center
-    ) {
-        CoverFallback(item = item, hasCoverUrl = coverUrl.isNotBlank())
-        if (coverUrl.isNotBlank()) {
-            AsyncImage(
-                model = coverUrl,
-                contentDescription = item.title,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
-        }
-    }
-}
-
-@Composable
-private fun CoverFallback(
-    item: ListenItem,
-    hasCoverUrl: Boolean
-) {
-    val initial = item.title.trim().take(1).ifBlank { "听" }
-    val label = if (hasCoverUrl) initial else "无封面"
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primary,
-                        MaterialTheme.colorScheme.tertiary
-                    )
-                )
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = if (label.length > 1) {
-                MaterialTheme.typography.labelLarge
-            } else {
-                MaterialTheme.typography.headlineMedium
-            },
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-private fun String.toDisplayImageUrl(): String {
-    val rawUrl = trim()
-    return when {
-        rawUrl.startsWith("//") -> "https:$rawUrl"
-        rawUrl.startsWith("http://") -> "https://${rawUrl.removePrefix("http://")}"
-        else -> rawUrl
-    }
-}
-
-@Composable
-private fun EmptyStateCard(
-    text: String,
-    modifier: Modifier = Modifier
-) {
+private fun EmptyShelf(onAdd: () -> Unit, onImport: () -> Unit) {
     Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        modifier = Modifier.fillMaxWidth(),
+        shape = FeatureShape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(text = text, style = MaterialTheme.typography.bodyMedium)
-            Spacer(modifier = Modifier.height(2.dp))
+            Text("添加第一条听书内容", style = MaterialTheme.typography.headlineSmall)
+            Text("从 Bilibili 收藏夹选择，或直接输入 BV / av 号。")
+            Button(onClick = onImport) { Text("浏览收藏夹") }
+            TextButton(onClick = onAdd) { Text("输入 BV / av 号") }
         }
     }
 }

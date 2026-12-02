@@ -9,11 +9,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.luminance
+import androidx.core.view.WindowCompat
 import app.cat.listen.data.preferences.AppThemeMode
 import app.cat.listen.data.preferences.ThemePreferencesRepository
 import app.cat.listen.player.NotificationPermissionPolicy
@@ -54,6 +58,13 @@ class MainActivity : ComponentActivity() {
                 initial = AppThemeMode.DEFAULT
             )
             ListenBiTheme(themeMode = themeMode) {
+                val useDarkSystemBarIcons = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+                SideEffect {
+                    WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = useDarkSystemBarIcons
+                        isAppearanceLightNavigationBars = useDarkSystemBarIcons
+                    }
+                }
                 ListenBiApp(openPlayerRequest = openPlayerRequest.intValue)
             }
         }

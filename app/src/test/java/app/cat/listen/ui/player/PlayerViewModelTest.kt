@@ -11,17 +11,23 @@ import app.cat.listen.player.ListeningSessionCoordinator
 import app.cat.listen.player.PlayerController
 import app.cat.listen.player.PlayerEvent
 import app.cat.listen.player.PlayerUiState
+import app.cat.listen.player.PlaybackSourceException
 import app.cat.listen.player.PlaybackSourceResolver
 import app.cat.listen.player.RecentListeningStore
 import app.cat.listen.player.ResolvedPlaybackSource
 import app.cat.listen.testing.MainDispatcherRule
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -70,7 +76,40 @@ class PlayerViewModelTest {
         assertTrue(viewModel.state.value.bookmarks.isEmpty())
     }
 
-    private fun createFixture(): PlayerFixture {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun failedSegmentChangeKeepsCurrentPositionAndNextSelectionClearsError() = runTest {
+        val fixture = createFixture(
+            object : PlaybackSourceResolver {
+                private val delegate = FakePlaybackSourceResolver()
+
+                override suspend fun resolve(item: ListenItem, segmentIndex: Int): ResolvedPlaybackSource {
+                    if (segmentIndex == 1) throw PlaybackSourceException("测试音源不可用")
+                    return delegate.resolve(item, segmentIndex)
+                }
+            }
+        )
+        val viewModel = fixture.viewModel
+
+        viewModel.playSegment(1)
+        runCurrent()
+
+        assertNotNull(viewModel.state.value.actionError)
+        assertFalse(viewModel.state.value.isChangingSegment)
+        assertEquals(0, viewModel.state.value.playerState.nowPlaying?.segmentIndex)
+        assertEquals(15_000L, viewModel.state.value.playerState.positionMs)
+
+        viewModel.playSegment(2)
+        runCurrent()
+
+        assertNull(viewModel.state.value.actionError)
+        assertEquals(2, viewModel.state.value.playerState.nowPlaying?.segmentIndex)
+        assertEquals(0L, viewModel.state.value.playerState.positionMs)
+    }
+
+    private fun createFixture(
+        playbackSourceResolver: PlaybackSourceResolver = FakePlaybackSourceResolver()
+    ): PlayerFixture {
         val playbackStore = InMemoryPlaybackLocalStore()
         val progressRepository = LocalPlaybackProgressRepository(playbackStore)
         val bookmarkRepository = LocalBookmarkRepository(playbackStore)
@@ -79,7 +118,7 @@ class PlayerViewModelTest {
         val recentListeningStore = RecentListeningStore()
         val coordinator = ListeningSessionCoordinator(
             playerController = playerController,
-            playbackSourceResolver = FakePlaybackSourceResolver(),
+            playbackSourceResolver = playbackSourceResolver,
             playbackProgressRepository = progressRepository,
             recentListeningStore = recentListeningStore
         )

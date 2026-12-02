@@ -94,10 +94,35 @@ class HomeViewModelTest {
         assertEquals("已添加：测试视频", messageDeferred.await())
     }
 
+    @Test
+    fun continueCardPrefersActiveSessionOverLatestSavedProgress() = runTest {
+        val items = FakeLibraryRepository().getListenItems()
+        val progressRepository = FakePlaybackProgressRepository().apply {
+            savePlaybackProgress(PlaybackProgress(items[0].id, 0, 1_000L, 10L))
+            savePlaybackProgress(PlaybackProgress(items[1].id, 0, 2_000L, 20L))
+        }
+        val playerController = RecordingPlayerController()
+        val viewModel = createViewModel(playerController, progressRepository)
+
+        assertEquals(items[1].id, viewModel.state.value.continueItem?.listenItem?.id)
+        val item = items[0]
+        playerController.play(
+            NowPlayingItem(item.id, item.title, item.authorName, item.coverUrl, 1, 90_000L),
+            startPositionMs = 15_000L,
+            source = null
+        )
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(item.id, viewModel.state.value.continueItem?.listenItem?.id)
+        assertEquals(1, viewModel.state.value.continueItem?.segmentIndex)
+        viewModel.playOrPause(item)
+        assertEquals(false, viewModel.state.value.continueItem?.isPlaying)
+    }
+
     private fun createViewModel(
-        playerController: PlayerController = RecordingPlayerController()
+        playerController: PlayerController = RecordingPlayerController(),
+        progressRepository: PlaybackProgressRepository = FakePlaybackProgressRepository()
     ): HomeViewModel {
-        val progressRepository = FakePlaybackProgressRepository()
         val recentListeningStore = RecentListeningStore()
         return HomeViewModel(
             libraryRepository = FakeLibraryRepository(),

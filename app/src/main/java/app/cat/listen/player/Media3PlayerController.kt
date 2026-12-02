@@ -1,5 +1,6 @@
 package app.cat.listen.player
 
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -50,11 +51,23 @@ class Media3PlayerController @Inject constructor(
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
+                    mutableState.value = mutableState.value.copy(
+                        isBuffering = playbackState == Player.STATE_BUFFERING
+                    )
                     if (playbackState == Player.STATE_ENDED) {
                         stopProgressUpdates()
                         updatePlaybackSnapshot(isPlaying = false)
                         mutableEvents.tryEmit(PlayerEvent.PlaybackEnded)
                     }
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    stopProgressUpdates()
+                    mutableState.value = mutableState.value.copy(
+                        isPlaying = false,
+                        isBuffering = false,
+                        hasPlaybackError = true
+                    )
                 }
 
                 override fun onPositionDiscontinuity(
@@ -91,7 +104,9 @@ class Media3PlayerController @Inject constructor(
             isPlaying = true,
             positionMs = startPositionMs.coerceAtLeast(0L),
             canSeek = true,
-            playbackSpeed = mutableState.value.playbackSpeed
+            playbackSpeed = mutableState.value.playbackSpeed,
+            isBuffering = exoPlayer.playbackState == Player.STATE_BUFFERING,
+            hasPlaybackError = exoPlayer.playerError != null
         )
         startProgressUpdates()
     }
