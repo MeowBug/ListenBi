@@ -180,15 +180,27 @@
 
 ## 5. 当前包结构意图
 
-现阶段仍保持单模块，但按责任分包：
+项目使用单模块 `:app`，应用包名为 `app.cat.listen`。当前目录如下，省略 Gradle 生成目录。
 
-1. `ui/` 负责页面与交互
-2. `data/remote` 负责远端能力
-3. `data/local` 负责 Room 持久化
-4. `data/preferences` 负责 DataStore 偏好
-5. `data/repository` 负责抽象接口
-6. `player/` 负责播放编排与后台会话
-7. `di/` 负责依赖装配
+```text
+ListenBi/
+├── app/
+│   └── src/
+│       ├── main/
+│       │   ├── java/app/cat/listen/
+│       │   │   ├── ui/          首页、收藏夹、书架、播放器、设置、导航与主题
+│       │   │   ├── data/        model、repository、remote、local、preferences
+│       │   │   ├── player/      播放控制、会话、音源解析与后台服务
+│       │   │   └── di/          Hilt 依赖装配
+│       │   ├── res/            Android 资源
+│       │   └── AndroidManifest.xml
+│       ├── test/               JVM 单测及测试替身，包路径与主代码对应
+│       └── androidTest/        设备端测试
+├── docs/                      产品、架构、计划与开发规则
+└── gradle/                    版本目录和 Wrapper
+```
+
+播放器页面按状态接入、主控制区和弹层逐步组织。各功能专属组件先留在所属目录，出现跨功能复用后再提取。远端实现、Room 持久化与媒体会话继续各自在现有包内演进。
 
 ## 6. 架构警戒线
 
@@ -197,3 +209,7 @@
 3. 不把 Cookie、WBI 或接口兼容逻辑散落到页面层
 4. 不把本地进度和书签依赖在远端状态上
 5. 不把敏感用户数据写入仓库、文档或测试数据
+
+## 7. UI 主题迁移
+
+全局主题由 `ui/theme` 管理。播放器试点将页面状态接入与内容渲染分开，按交互职责拆分主控区和各弹层。详见 [Material You 主题迁移方案](material-you-migration.md)。

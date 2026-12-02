@@ -138,3 +138,11 @@ ListenBi 是一个 Android 听书应用，核心目标是将用户在 Bilibili �
 2. 不要随意重命名包名或 `applicationId`
 3. 在没有真实边界压力前，不要过早拆成多模块
 4. 如果改动影响架构，应同步更新 `docs/architecture.md` 和 `docs/development-rules.md`
+
+## Agent 临时工作目录
+
+Agent 在仓库内生成的一次性脚本、临时运行文件和中间结果统一放在根目录的 `.agent-tmp/`。Git 忽略该目录。开始使用时可执行 `mkdir -p .agent-tmp`，任务完成后清理本次生成且无需保留的文件。长期维护的脚本应纳入版本管理。
+
+## Android 开发 Skill
+
+涉及 Compose 页面、Material 3 主题或 Android 设备验证时，使用项目入口 `$listenbi-android`，按任务选择上游 Skill。入口位于 `.agents/skills/listenbi-android/SKILL.md`，使用与更新方式见 [Android Agent Skills 指南](docs/android-agent-skills.md)。

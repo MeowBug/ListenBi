@@ -16,6 +16,10 @@
    开发约束、数据安全规则与协作要求。
 6. [future-work.md](/Users/huan/Project/ListenBi/docs/future-work.md)
    当前未完成但已确认需要继续推进的事项。
+7. [material-you-migration.md](material-you-migration.md)
+   Material You 主题现状、页面改造顺序、代码组织与验收标准。
+8. [android-agent-skills.md](android-agent-skills.md)
+   项目内 Android Agent Skills 的来源、调用和更新方式。
 
 ## 当前文档维护范围
 

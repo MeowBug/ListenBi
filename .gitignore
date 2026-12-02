@@ -16,3 +16,9 @@ build/
 
 # Native build outputs
 .cxx/
+
+# Local Android Studio release exports
+/app/release/
+
+# Local agent scripts and runtime files
+/.agent-tmp/
